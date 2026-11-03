@@ -78,6 +78,9 @@ test('error page uses the shared head without loading application SDKs', async (
 test('overview renders the profile-based meal suggestion region', async () => {
   const html = await render('index.ejs');
   assert.match(html, /id="meal-suggestions-title"/);
+  assert.match(html, /<details id="meal-suggestions-section"/);
+  assert.match(html, /<details class="section-card mini-status-details">/);
+  assert.match(html, /<details class="section-card auth-overview-card">/);
   assert.match(html, /Ý tưởng món ăn theo mục tiêu của bạn/);
   assert.match(html, /ngân sách cho cả bữa/);
   assert.match(html, /id="meal-allergy-warning"[^>]*hidden/);

@@ -1,148 +1,254 @@
 # FitAI
 
-FitAI is a Node.js application for tracking nutrition and weight-management progress. The current product is an early-stage prototype built with Express, EJS, Firebase, and browser-side JavaScript.
+FitAI là ứng dụng web giúp thiết lập mục tiêu dinh dưỡng, ghi nhật ký món ăn và theo dõi cân nặng, vận động, giấc ngủ. Đây là sản phẩm thử nghiệm; các con số và gợi ý chỉ mang tính tham khảo, không thay thế tư vấn y tế.
 
-## Requirements
+README này hướng dẫn cài đặt, cấu hình các dịch vụ cần thiết và sử dụng những chức năng chính.
 
-- Node.js 20 or newer
-- npm
-- A Firebase project with appropriate Authentication and Firestore security rules
-- A USDA FoodData Central API key for nutrition lookup
+## Mục lục
 
-## Getting started
+- [Yêu cầu](#yêu-cầu)
+- [Cài đặt và chạy ứng dụng](#cài-đặt-và-chạy-ứng-dụng)
+- [Cấu hình các dịch vụ](#cấu-hình-các-dịch-vụ)
+- [Hướng dẫn sử dụng](#hướng-dẫn-sử-dụng)
+- [Dữ liệu và quyền riêng tư](#dữ-liệu-và-quyền-riêng-tư)
+- [Đồng bộ Android qua Health Connect](#đồng-bộ-android-qua-health-connect)
+- [Xử lý sự cố thường gặp](#xử-lý-sự-cố-thường-gặp)
+- [Dành cho nhà phát triển](#dành-cho-nhà-phát-triển)
 
-```bash
+## Yêu cầu
+
+- Node.js phiên bản 20 trở lên và npm.
+- Kết nối Internet để sử dụng Firebase, tra cứu USDA hoặc các tính năng Gemini.
+- Một dự án Firebase nếu muốn đăng nhập và đồng bộ dữ liệu giữa các thiết bị.
+- Khóa USDA FoodData Central nếu muốn tra cứu dữ liệu dinh dưỡng đầy đủ.
+
+## Cài đặt và chạy ứng dụng
+
+Mở PowerShell tại thư mục dự án và chạy:
+
+```powershell
 npm install
-copy .env.example .env
-# Edit .env with your Firebase Web app config and USDA key first.
+Copy-Item .env.example .env
 npm run dev
 ```
 
-Open `http://localhost:3000`.
+Sau đó mở <http://localhost:3000> trên trình duyệt. Nếu cổng mặc định đang được sử dụng, đổi `PORT` trong `.env` rồi khởi động lại ứng dụng.
 
-## Nutrition data
+Ứng dụng đọc cấu hình từ `.env` mỗi khi khởi động. `.env.example` chỉ là file mẫu, không được tự nạp. Hãy sao chép file mẫu thành `.env` và điền giá trị thật cho các dịch vụ bạn định sử dụng. Không đăng tải `.env` hoặc chia sẻ khóa riêng tư.
 
-Food lookup uses USDA FoodData Central on the server across Foundation, FNDDS survey, Branded, and SR Legacy records. After a user selects a result, the server retrieves its Food Details record by `fdcId` and exposes household or label portions when available. The API key remains server-side. Set `FDC_API_KEY` in `.env`; `DEMO_KEY` is suitable only for limited development.
+Ở chế độ phát triển, máy chủ có thể khởi động khi thiếu một số cấu hình; tính năng cần dịch vụ chưa cấu hình sẽ không hoạt động. Chế độ production yêu cầu cấu hình Firebase và khóa USDA riêng, hợp lệ.
 
-Values are calculated from the selected food's nutrients per 100 g and the portion weight entered by the user. A meal photo is only a visual reference; users must choose a database match and provide a measured portion.
+## Cấu hình các dịch vụ
 
-## AI meal-photo recognition
+### Firebase: đăng nhập và đồng bộ dữ liệu
 
-Set `GEMINI_API_KEY` in `.env` to enable server-side meal-photo recognition with Google Gemini. The app sends inline image data to Gemini and requests structured JSON with up to three visible-food suggestions. The API key is never sent to the browser, images are limited to 5 MB, and the endpoint is limited to five attempts per IP per minute.
+1. Tạo dự án Firebase và đăng ký một ứng dụng Web trong dự án đó.
+2. Trong Firebase Authentication, bật nhà cung cấp **Email/Password**.
+3. Tạo hoặc chọn cơ sở dữ liệu Firestore. Trước khi dùng dữ liệu trên môi trường thật, triển khai Firestore Rules và index theo hướng dẫn ở phần [Cấu hình Firebase khi triển khai](#cấu-hình-firebase-khi-triển-khai).
+4. Điền các giá trị của dự án vào `.env`:
 
-AI suggestions never supply calories, nutrient values, or portion weight. The user must confirm the food and enter a measured portion; only then does the app retrieve nutrition data from USDA FoodData Central.
+| Biến | Giá trị lấy từ đâu |
+| --- | --- |
+| `FIREBASE_PROJECT_ID` | Mã dự án Firebase |
+| `FIREBASE_API_KEY` | Cấu hình ứng dụng Web Firebase |
+| `FIREBASE_AUTH_DOMAIN` | Cấu hình ứng dụng Web Firebase |
+| `FIREBASE_STORAGE_BUCKET` | Cấu hình ứng dụng Web Firebase |
+| `FIREBASE_MESSAGING_SENDER_ID` | Cấu hình ứng dụng Web Firebase |
+| `FIREBASE_APP_ID` | Cấu hình ứng dụng Web Firebase |
+| `FIREBASE_MEASUREMENT_ID` | Tùy chọn; mã đo lường nếu dự án có |
+| `FIREBASE_VAPID_KEY` | Tùy chọn; khóa Web Push nếu bật thông báo đẩy trên trình duyệt |
 
-## Weight history
+Các giá trị Firebase Web được gửi tới trình duyệt để khởi tạo Firebase; chúng không phải khóa bí mật của USDA hoặc Gemini. Tuy vậy, quyền truy cập dữ liệu vẫn phải được bảo vệ bằng Firestore Rules. Không đặt khóa riêng tư của dịch vụ vào mã chạy trên trình duyệt.
 
-Signed-in users can save one weight measurement per local calendar date from the Profile page. Saving the same date updates the existing entry. Firestore stores the owner UID, date key, measured timestamp, and weight in kilograms. The UI shows the chronological chart, total change, and an average weekly rate only when the history spans at least seven days.
+### USDA FoodData Central: tra cứu món ăn
 
-The chart also shows a rolling 7-calendar-day weight average. Each point uses measurements from that date and the previous six dates, and is displayed only when at least three measurements exist in that window. This avoids presenting a single or two-point value as a meaningful weekly average.
+Đặt khóa của bạn vào `FDC_API_KEY`. Khi không có khóa, ứng dụng dùng `DEMO_KEY` để phát triển; khóa demo bị giới hạn và không phù hợp cho sử dụng ổn định hoặc production. Khóa USDA được dùng ở phía máy chủ.
 
-Short-term scale changes should not be treated as proof of fat loss or gain. The feature presents the recorded trend and leaves health interpretation to the user and their healthcare professional.
+### Gemini: trợ lý dinh dưỡng và nhận diện ảnh
 
-## Daily activity
+Đặt khóa Google AI Studio vào `GEMINI_API_KEY`. Có thể cấu hình tên model bằng `GEMINI_CHAT_MODEL` và `GEMINI_VISION_MODEL`; nếu bỏ trống, ứng dụng sử dụng giá trị mặc định trong cấu hình.
 
-The Profile page stores one step and active-minute entry per local calendar day. A rolling seven-day summary reports average steps, total active minutes, an observed activity category, and an activity-adjusted TDEE estimate after at least four recorded days. This estimate is informational and never changes the calorie plan automatically; users should review a persistent mismatch before updating their profile activity level.
+Trợ lý dinh dưỡng và nhận diện ảnh không hoạt động nếu thiếu khóa Gemini. Người dùng phải đăng nhập để sử dụng các tính năng AI này. Không đưa khóa Gemini vào file trong `public/` hoặc giao diện web.
 
-## Sleep and stress
+## Hướng dẫn sử dụng
 
-The Profile page also stores one sleep-duration and self-rated stress entry per day. Seven-day summaries are shown only as behavioral context, with pattern insights withheld until at least four days have been recorded. These values do not diagnose a health condition and never alter calories, macros, or TDEE automatically.
+### 1. Thiết lập hồ sơ và mục tiêu
 
-## Commands
+Mở **Tổng quan** và làm theo bảng câu hỏi:
 
-- `npm start` — run the production entry point
-- `npm run dev` — run with Node's watch mode
-- `npm run check` — syntax-check the server modules
+1. Nhập giới tính, ngày sinh, chiều cao và cân nặng hiện tại.
+2. Trả lời phần sàng lọc an toàn. Nếu bạn đang mang thai/cho con bú, có hoặc từng có rối loạn ăn uống, có bệnh lý, dùng thuốc hoặc đang theo kế hoạch của bác sĩ, ứng dụng có thể không tạo mục tiêu năng lượng tự động. Hãy hỏi chuyên gia y tế.
+3. Chọn mức vận động, chế độ ăn và các dị ứng có liên quan.
+4. Chọn mục tiêu cân nặng và nhập cân nặng đích.
+5. Xem lại phần tóm tắt rồi tiếp tục.
 
-## Project structure
+Bạn có thể chọn **Tiếp tục ở chế độ khách** để xem thử ứng dụng mà không tạo tài khoản. Hồ sơ thiết lập ban đầu/bản nháp được lưu trên thiết bị hiện tại và có thể mất nếu xóa dữ liệu trình duyệt hoặc đổi thiết bị. Nhật ký món ăn, cân nặng, vận động và giấc ngủ không được lưu ở chế độ khách; hãy đăng nhập hoặc tạo tài khoản tại **Hồ sơ** để lưu và đồng bộ dữ liệu sức khỏe.
 
-```text
-FitAI/
-├── public/
-│   └── assets/
-│       ├── css/             # Browser styles
-│       └── js/              # Browser application code
-├── src/
-│   ├── config/              # Environment and path configuration
-│   ├── controllers/         # HTTP request handlers
-│   ├── middleware/          # Express middleware
-│   ├── routes/              # Route definitions
-│   └── app.js               # Express application composition
-├── views/
-│   └── pages/               # EJS page templates
-├── .env.example             # Documented environment variables
-├── server.js                # Process entry point
-└── package.json
+### 2. Theo dõi tổng quan hằng ngày
+
+Trang **Tổng quan** hiển thị lượng năng lượng đã ghi, mục tiêu trong ngày, phần còn lại, các mục tiêu chất đạm/tinh bột/chất béo/chất xơ và gợi ý việc cần làm. Gợi ý bữa ăn là ý tưởng tham khảo theo hồ sơ, không phải kết quả phân tích dinh dưỡng chính xác cho khẩu phần thực tế.
+
+### 3. Tra cứu món ăn và ghi vào nhật ký
+
+Mở **Máy ảnh**. Có thể tra cứu theo một trong các cách sau:
+
+- **Mã vạch:** quét bằng camera hoặc nhập UPC/EAN trên bao bì, rồi chọn tra mã. Một số sản phẩm địa phương có thể không có trong cơ sở dữ liệu USDA.
+- **Tên món:** nhập tên món, nhập khẩu phần theo gram, chọn **Tra cứu USDA**, rồi chọn kết quả phù hợp nhất. Kiểm tra khẩu phần USDA nếu có.
+- **Ảnh món ăn:** chụp hoặc tải ảnh lên, chọn nhận diện và kiểm tra các gợi ý. Cần đăng nhập và cấu hình Gemini. AI chỉ gợi ý tên món nhìn thấy; nó không xác định chính xác nguyên liệu, dầu, nước sốt hoặc khối lượng.
+
+Kiểm tra lại món và khẩu phần trước khi chọn **Thêm vào nhật ký**. Dữ liệu USDA là ước tính; hãy đối chiếu nhãn thực phẩm và cân khẩu phần thực tế khi có thể. Nếu không tìm thấy sản phẩm, thử tra theo tên và dùng nhãn sản phẩm để kiểm tra kết quả; ứng dụng không tự suy ra đầy đủ dinh dưỡng chỉ từ ảnh.
+
+### 4. Xem và xác nhận nhật ký
+
+Mở **Nhật ký**, chọn ngày muốn xem bằng bộ chọn ngày hoặc nút chuyển ngày. Trang hiển thị tổng năng lượng và các chất dinh dưỡng cùng danh sách món đã ghi. Bạn có thể sửa hoặc xóa món tại danh sách.
+
+Sau khi đã ghi đủ tất cả món và đồ uống có năng lượng trong ngày, chọn **Xác nhận đã ghi đủ trong ngày**. Đây là xác nhận của chính bạn, không phải ứng dụng tự kiểm chứng. Nếu sửa hoặc xóa món sau đó, cần xác nhận lại ngày đó. Trạng thái xác nhận được dùng trong phần đánh giá kế hoạch.
+
+### 5. Theo dõi lộ trình và điều chỉnh kế hoạch
+
+Trang **Lộ trình** cho biết mục tiêu, tiến độ, thời gian ước tính và các giai đoạn tham khảo. Thời gian không phải cam kết. Phần **Hiệu chỉnh kế hoạch** cần tối thiểu 14 ngày dữ liệu phù hợp, gồm cân nặng và nhật ký đã xác nhận, trước khi đưa ra đánh giá. Đề xuất không tự thay đổi mục tiêu của bạn.
+
+### 6. Ghi cân nặng, vận động, giấc ngủ và stress
+
+Đăng nhập rồi mở **Hồ sơ**:
+
+- **Lịch sử cân nặng:** chọn ngày và nhập số đo kg. Mỗi ngày chỉ lưu một số đo; lưu lại cùng ngày sẽ cập nhật số cũ. Biểu đồ có trung bình trượt 7 ngày khi khoảng đó có ít nhất 3 lần đo.
+- **Vận động hằng ngày:** nhập số bước và số phút vận động cường độ vừa đến mạnh. Tóm tắt cần tối thiểu 4 ngày dữ liệu; mức TDEE tham khảo chỉ để đối chiếu, không tự đổi mục tiêu calorie.
+- **Giấc ngủ và stress:** nhập số giờ ngủ và mức stress từ 1 đến 5. Nhận xét xu hướng cần ít nhất 4 ngày và chỉ để tham khảo.
+
+Các số liệu ngắn hạn có thể dao động và không phải chẩn đoán y khoa.
+
+### 7. Dùng trợ lý AI và thông báo
+
+Trong **Hồ sơ**, người dùng đã đăng nhập có thể hỏi trợ lý dinh dưỡng về cách áp dụng mục tiêu. Câu trả lời AI chỉ để tham khảo, không thay thế bác sĩ và không tự sửa kế hoạch.
+
+Bạn cũng có thể bật quyền thông báo của trình duyệt, gửi thông báo thử và thiết lập giờ nhắc ghi nhật ký, cân nặng, vận động hoặc giấc ngủ/stress. Đây là tính năng thông báo cục bộ của trình duyệt/PWA; ứng dụng kiểm tra nhắc nhở khi đang được mở hoặc sử dụng, nên không đảm bảo gửi đúng giờ khi ứng dụng/trình duyệt đã đóng. Trình duyệt cũng cần được cấp quyền thông báo.
+
+### 8. Quản lý tài khoản
+
+Trong **Hồ sơ**, bạn có thể tạo tài khoản hoặc đăng nhập bằng email/mật khẩu, yêu cầu đặt lại mật khẩu, đăng xuất, tải dữ liệu hoặc xóa tài khoản. Email xác minh có thể được gửi theo trạng thái tài khoản.
+
+Xóa tài khoản là thao tác vĩnh viễn, cần nhập lại mật khẩu và không thể hoàn tác. Nếu mạng hoặc quyền Firestore gặp lỗi trong quá trình xóa, một phần dữ liệu có thể đã bị xóa trong khi tài khoản vẫn còn; hãy làm theo thông báo trong ứng dụng và thử hoàn tất lại khi vẫn đăng nhập được.
+
+### 9. Đồng bộ Android qua Health Connect
+
+Ứng dụng Android FitAI Health Connect là ứng dụng đồng hành tối giản. Luồng dữ liệu là **ứng dụng ghi sức khỏe trên điện thoại → Health Connect → FitAI Health Connect → Firebase/Firestore → trang Hồ sơ trên website**. Việc đồng bộ được kiểm tra khi ứng dụng đang mở; không có dịch vụ nền.
+
+#### Thiết lập Firebase cho Android
+
+1. Dùng **cùng dự án Firebase** mà website đang dùng, không tạo dự án riêng. Trong Authentication, bật **Email/Password**; tài khoản Android và website là cùng tài khoản.
+2. Trong Firebase Console, mở **Project settings → Your apps → Add app → Android**. Đăng ký package name chính xác `vn.fitai.healthconnect`.
+3. Tải `google-services.json` do Firebase cấp và đặt tại `android/app/google-services.json`. Tệp này không được commit và đã được thêm vào `.gitignore`; không thay bằng service account hoặc khóa Admin.
+4. Triển khai Rules của repository vào cùng dự án Firebase trước khi đồng bộ:
+
+   ```powershell
+   npm run firebase:deploy:rules
+   ```
+
+Website cần cấu hình `.env` trỏ tới chính dự án Firebase đó. Firebase Android config được cấp riêng cho ứng dụng Android; không tự đoán/copy giá trị từ môi trường khác.
+
+#### Cài SDK và build bằng PowerShell/VS Code
+
+Cần JDK 17, Android SDK command-line tools, Android platform 36 và Gradle 8.11.1 (đã ghim trong Gradle Wrapper). Android Studio không bắt buộc. Cài Android SDK bằng công cụ command-line chính thức của Android, rồi cấu hình biến môi trường (đổi đường dẫn theo máy):
+
+```powershell
+$env:ANDROID_HOME = "C:\Android\Sdk"
+$env:Path += ";$env:ANDROID_HOME\platform-tools;$env:ANDROID_HOME\cmdline-tools\latest\bin"
+sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+.\android\gradlew.bat -p android --version
 ```
 
-## Architecture conventions
+Từ thư mục gốc repository, build APK debug, rồi cài vào điện thoại đã kết nối USB và bật USB debugging:
 
-- `server.js` only starts the HTTP process.
-- `src/app.js` composes Express and is importable for future automated tests.
-- Controllers render pages; routes only map URLs to controllers.
-- Static files are served from `public/assets`.
-- Secrets and machine-specific settings belong in `.env`, which is ignored by Git.
+```powershell
+.\android\gradlew.bat -p android :app:assembleDebug
+adb install -r android\app\build\outputs\apk\debug\app-debug.apk
+```
 
-## Firebase Authentication setup
+Mở **FitAI Health Connect** trên điện thoại, đăng nhập bằng tài khoản website và cấp đủ quyền đọc Health Connect. Ứng dụng sẽ tự đồng bộ dữ liệu 30 ngày khi được mở/đưa lên foreground, tối đa một lần mỗi 15 phút cho mỗi tài khoản; người dùng vẫn có thể chủ động bấm **Đồng bộ ngay** bất cứ lúc nào. Có thể mở `android/` làm workspace trong VS Code và dùng terminal tích hợp để chạy cùng các lệnh trên. Thiếu `google-services.json` thì mã vẫn có thể được build để kiểm tra, nhưng ứng dụng không thể kết nối Firebase.
 
-Enable the Email/Password provider in the Firebase console before running the app.
-Set `FIREBASE_PROJECT_ID` and the Firebase Web app values in `.env`. These browser configuration values (`FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_STORAGE_BUCKET`, `FIREBASE_MESSAGING_SENDER_ID`, and `FIREBASE_APP_ID`) are intentionally delivered to the browser and are not server secrets; keep USDA and Gemini API keys server-side.
+Trong môi trường hiện dùng để kiểm tra repository này chưa có JDK, Gradle, Android SDK hoặc `adb`, vì vậy APK chưa được build/cài thử tại đây. Hãy chạy các lệnh trên sau khi cài toolchain để xác nhận build trên máy đích.
 
-Guest mode is local-only and does not read or write Firestore. The onboarding draft remains on the current device; creating an account copies that draft into the new account's local onboarding state so it can be completed and saved to Firestore. Food, weight, activity, and wellness history require a signed-in account. Signed-in users store cloud data under their Firebase UID. Legacy anonymous users can still be upgraded by linking email/password credentials, but Anonymous Authentication is not required for new sessions.
+#### Quyền, dữ liệu và giới hạn
 
-Do not use shared fallback identifiers for guest data. Firestore rules authorize cloud documents by `request.auth.uid` and their `ownerId` field.
+- Ứng dụng xin quyền chỉ đọc cho bước chân, phiên tập, cân nặng và phiên ngủ. Quyền có thể xem/thu hồi trong cài đặt Health Connect. Việc đọc và ghi Firestore chỉ diễn ra khi app đang mở/được đưa lên foreground sau khi đăng nhập và cấp quyền; không xin quyền chạy nền, không dùng worker định kỳ. Nút **Đồng bộ ngay** cho phép yêu cầu đồng bộ thủ công, kể cả khi lần tự đồng bộ gần nhất chưa quá 15 phút.
+- Một số phiên bản Android cần cài/cập nhật Health Connect riêng. Cho phép các ứng dụng sức khỏe mong muốn ghi dữ liệu vào Health Connect trước khi đồng bộ; nếu không có dữ liệu nguồn, FitAI không thể tự tạo dữ liệu sức khỏe.
+- Mỗi lần đồng bộ cập nhật tối đa 30 ngày gần nhất vào collection `healthConnectEntries`, một tài liệu riêng cho từng UID/ngày. Các dữ liệu cân nặng, vận động, giấc ngủ được nhập thủ công trong website vẫn nằm ở các collection riêng và không bị ghi đè.
+- Trang **Hồ sơ** hiển thị bảng riêng **Dữ liệu đồng bộ từ Health Connect**. Lỗi đăng nhập, quyền Firestore hoặc kết nối sẽ được báo tại ứng dụng/trang tương ứng. Dữ liệu chỉ hiển thị khi tài khoản đăng nhập trên điện thoại và website cùng UID Firebase.
+- Trợ lý chat AI có thể nhận bản tóm tắt Health Connect của ngày hiện tại khi bạn đã đồng bộ, cùng nhật ký ăn thủ công của FitAI. Hai nguồn được giữ riêng: bước chân/phút vận động/cân nặng/giấc ngủ không bị cộng vào calories hay ghi đè mục nhập thủ công; chỉ gửi các chỉ số cần thiết của ngày hiện tại cùng mục tiêu dinh dưỡng tới Gemini.
+- Đây là MVP thử nghiệm trên điện thoại Android thật; khả năng tương thích phụ thuộc phiên bản Android, nhà cung cấp Health Connect và ứng dụng ghi dữ liệu. Thời lượng vận động được tổng hợp từ phiên tập; thời gian ngủ gán theo ngày kết thúc phiên; cân nặng chọn lần đo mới nhất trong ngày. Dữ liệu ngày không có số đo được giữ trống.
+- Việc ghi món ăn vẫn là thao tác thủ công trên website. Ứng dụng này không đồng bộ thức ăn, không nhập dữ liệu từ Apple Health/HealthKit và không tự chạy đồng bộ khi đóng ứng dụng.
 
-## Account data and privacy
+## Dữ liệu và quyền riêng tư
 
-Signed-in users can download a versioned JSON export from the Profile page. It includes the profile and the user's food diary, weight, activity, wellness, and diary-completion records, including legacy food-diary records associated with that UID. The export is generated on request and downloaded by the browser.
+- Chế độ khách chỉ lưu hồ sơ thiết lập ban đầu/bản nháp trên thiết bị; nhật ký thực phẩm, cân nặng, vận động và giấc ngủ yêu cầu đăng nhập và được lưu theo UID Firebase.
+- Khi đăng nhập, hồ sơ và lịch sử sức khỏe được lưu theo UID Firebase của tài khoản.
+- Tạo tài khoản từ trạng thái khách sẽ chuyển bản nháp onboarding theo luồng ứng dụng; không nên mặc định rằng toàn bộ lịch sử khách sẽ tự đồng bộ.
+- Bản xuất dữ liệu JSON gồm hồ sơ, nhật ký thực phẩm, cân nặng, vận động, sức khỏe/giấc ngủ và trạng thái xác nhận nhật ký.
+- Dữ liệu Health Connect chỉ được đọc theo quyền người dùng và tự đồng bộ khi app Android đang mở hoặc khi người dùng bấm nút; dữ liệu nhập được tách riêng khỏi các mục nhập thủ công. Bản xuất/xóa tài khoản trên website cũng bao gồm các bản ghi Health Connect.
+- Ảnh chỉ được gửi tới Gemini khi người dùng yêu cầu nhận diện. Khóa USDA và Gemini được giữ ở phía máy chủ.
+- Dữ liệu dinh dưỡng, BMI, TDEE, thời gian đạt mục tiêu và gợi ý AI là ước tính, không phải lời khuyên y tế.
 
-The Profile page also provides permanent account deletion. The user must re-enter their email/password credentials; FitAI then deletes records belonging to that UID from the supported Firestore collections and device-local account state before deleting the Firebase Authentication account. A network or permission failure can interrupt this multi-step deletion, so the UI explicitly reports that the account may remain and that some records may already have been removed. Retry while signed in to finish cleanup.
+## Xử lý sự cố thường gặp
 
-## Firestore Security Rules
+| Tình huống | Cách kiểm tra |
+| --- | --- |
+| Không mở được trang | Kiểm tra `npm run dev` còn chạy không và mở đúng địa chỉ `http://localhost:3000`. Nếu cổng đã bận, đổi `PORT` trong `.env`. |
+| Báo thiếu cấu hình Firebase hoặc không đăng nhập được | Kiểm tra các biến `FIREBASE_...`, xác nhận chúng thuộc cùng một dự án Firebase và đã bật Email/Password Authentication. Khởi động lại server sau khi sửa `.env`. |
+| Không tra cứu được thực phẩm | Kiểm tra `FDC_API_KEY`, kết nối mạng và giới hạn khóa USDA. `DEMO_KEY` chỉ phù hợp thử nghiệm giới hạn. |
+| Không dùng được chat hoặc nhận diện ảnh | Kiểm tra `GEMINI_API_KEY`, cấu hình quyền truy cập Gemini và đăng nhập tài khoản. Ảnh nhận diện có giới hạn kích thước 5 MB. |
+| Dữ liệu không đồng bộ giữa thiết bị | Kiểm tra trạng thái đăng nhập, cấu hình Firebase và Firestore Rules. Chế độ khách chỉ lưu hồ sơ thiết lập ban đầu trên thiết bị, không lưu nhật ký sức khỏe. |
+| Không nhận thông báo | Cấp quyền thông báo cho trình duyệt, kiểm tra trạng thái bảo mật/PWA trong trang Hồ sơ và bật các nhắc nhở mong muốn. |
 
-Rules are defined in `firestore.rules` and deny all unmatched collections by default.
+## Dành cho nhà phát triển
 
-To run the real Firestore Emulator test suite, install Java 11 or newer and make sure `java` is available on `PATH`, then run:
+### Lệnh thường dùng
 
 ```bash
-npm run test:firestore-rules
+npm run dev                 # Chạy server với chế độ theo dõi thay đổi
+npm start                   # Chạy server
+npm run check               # Kiểm tra cú pháp các module chính
+npm test                    # Chạy kiểm thử Node.js
+npm run test:e2e             # Chạy kiểm thử trình duyệt với Firebase Emulator
+npm run test:security        # Kiểm tra Firestore Rules tĩnh và bằng emulator
+.\android\gradlew.bat -p android :app:assembleDebug # Build Android debug APK (JDK/Android SDK cần cài riêng)
 ```
 
-Run both the static policy checks and the emulator attack suite with:
+Kiểm thử Firestore Emulator cần Java 11 trở lên và lệnh `java` có trong `PATH`. Các lệnh E2E khởi động Firebase Authentication và Firestore emulator với project `demo-fitai`; phản hồi USDA được giả lập để kiểm thử không phụ thuộc dịch vụ bên ngoài.
 
-```bash
-npm run test:security
-```
+### Cấu hình Firebase khi triển khai
 
-The emulator suite verifies that unauthenticated clients and a second signed-in user cannot list, read, create, update, or delete another user's profile, food diary, weight, activity, or wellness records. It also verifies that unrestricted collection queries and unknown collections are denied.
+Các quy tắc nằm trong `firestore.rules` và từ chối các collection không được khai báo. Đảm bảo `.env` và `.firebaserc` trỏ tới cùng một dự án. Có thể tạo `.firebaserc` từ `.firebaserc.example`, sau đó thay mã dự án mẫu bằng mã dự án Firebase của bạn.
 
-Before deploying, configure the same Firebase project in `.env` and `.firebaserc`; the server verifies tokens against `FIREBASE_PROJECT_ID`, and the browser receives the Firebase Web app configuration from that project. Copy `.firebaserc.example` to `.firebaserc` and replace the placeholder with your Firebase project ID. Deploy only the rules with:
+Triển khai Rules:
 
 ```bash
 npm run firebase:deploy:rules
 ```
 
-The diary query filters by `ownerId` and a local-day timestamp range. Deploy both rules and the required composite index with:
+Triển khai Rules và index cần thiết cho truy vấn nhật ký:
 
 ```bash
 npm run firebase:deploy:firestore
 ```
 
-## Important product note
+Trước khi phát hành, kiểm tra Authentication provider, Firestore Rules/index, cấu hình production và thử xuất/xóa dữ liệu bằng tài khoản thử nghiệm không phải production. Bộ giới hạn request mặc định chỉ lưu trạng thái trong từng tiến trình; nếu chạy nhiều bản server, cần dùng kho giới hạn dùng chung. Khi `NODE_ENV=production`, `npm start` kiểm tra cấu hình bắt buộc. `/healthz` chỉ kiểm tra tiến trình còn hoạt động; `/readyz` trả HTTP 503 nếu cấu hình production bắt buộc chưa đầy đủ. Ở chế độ phát triển, thiếu cấu hình tích hợp không làm ứng dụng guest-mode bị đánh dấu chưa sẵn sàng.
 
-Camera and food-assistant nutrition values come from USDA FoodData Central. They remain estimates that depend on selecting the correct database record and measuring the portion accurately. Manual label entry remains available when the external service is unavailable.
+### Cấu trúc dự án
 
-## Verification before release
-
-Run the automated checks from the project root:
-
-```bash
-npm run check
-npm test
-npm run test:e2e
-npm run test:security
+```text
+FitAI/
+├── public/                 # Tài nguyên và mã chạy trên trình duyệt
+├── src/
+│   ├── config/             # Cấu hình môi trường và đường dẫn
+│   ├── controllers/        # Xử lý yêu cầu HTTP
+│   ├── middleware/         # Middleware Express
+│   ├── routes/             # Khai báo route
+│   ├── services/           # Logic nghiệp vụ
+│   └── app.js              # Khởi tạo ứng dụng Express
+├── tests/                  # Kiểm thử tự động
+├── views/                  # Giao diện EJS
+├── .env.example            # Mẫu biến môi trường; cần sao chép thành .env
+├── server.js               # Điểm khởi chạy server
+└── package.json
 ```
-
-The Firestore Emulator suite requires Java 11 or newer. Before deploying, configure the production Firebase project and its Web app values plus the private USDA key in the environment, review the Firebase Authentication providers and deployed Firestore rules/indexes, and verify account export/deletion using a non-production test account. The built-in request limiters are process-local; use a shared rate-limit store before running multiple server replicas. `npm start` checks required production settings when `NODE_ENV=production`; the health endpoint is `/healthz`.
-
-Both E2E commands start the Firebase Authentication and Firestore emulators with the `demo-fitai` project. The authenticated journey exercises emulator-backed account/profile/health-data persistence; USDA nutrition responses are stubbed so the test does not depend on external services.

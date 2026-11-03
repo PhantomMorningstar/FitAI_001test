@@ -21,8 +21,9 @@ test('onboarding does not present local counters as Firebase user statistics', (
   assert.doesNotMatch(appSource, /function updateOnboardingStats/);
 });
 
-test('guest entry point explains local-only storage instead of showing fake totals', () => {
+test('guest entry point explains preview and local onboarding storage accurately', () => {
   assert.match(overview, /Khám phá ở chế độ khách/);
-  assert.match(overview, /không được đồng bộ lên Firebase/);
+  assert.match(overview, /Hồ sơ thiết lập ban đầu được lưu trên thiết bị này/);
+  assert.match(overview, /nhật ký món ăn, cân nặng, vận động và giấc ngủ cần đăng nhập mới được lưu/);
   assert.match(overview, /Tiếp tục ở chế độ khách/);
 });

@@ -72,6 +72,36 @@ test('English source strings are localized back to Vietnamese', () => {
   );
 });
 
+test('runtime validation and API errors are localized in both languages', () => {
+  const examples = [
+    ['Food name must contain between 2 and 100 characters.', 'Tên món phải có từ 2 đến 100 ký tự.'],
+    ['Serving weight must be between 1 and 2000 grams.', 'Khối lượng khẩu phần phải từ 1 đến 2.000 gram.'],
+    ['Barcode must contain 8, 12, 13, or 14 digits.', 'Mã vạch phải có 8, 12, 13 hoặc 14 chữ số.'],
+    ['USDA is temporarily rate limiting barcode searches. Please try again later.', 'USDA đang tạm giới hạn tra cứu mã vạch. Vui lòng thử lại sau.'],
+    ['The branded-food database is temporarily unavailable. Enter the product name instead.', 'Cơ sở dữ liệu thực phẩm thương hiệu hiện tạm thời không khả dụng. Hãy nhập tên sản phẩm.'],
+    ['Unable to search this barcode. Enter the product name instead.', 'Không thể tra cứu mã vạch này. Hãy nhập tên sản phẩm.'],
+    ['A meal image is required.', 'Vui lòng chọn ảnh món ăn.'],
+    ['Use a JPEG, PNG, WebP, or GIF image.', 'Hãy dùng ảnh JPEG, PNG, WebP hoặc GIF.'],
+    ['The image must be 5 MB or smaller.', 'Ảnh phải có dung lượng không quá 5 MB.'],
+    ['AI could not produce a food suggestion for this image.', 'AI không thể đưa ra gợi ý món ăn từ ảnh này.'],
+    ['Please enter a valid date of birth.', 'Vui lòng nhập ngày sinh hợp lệ.'],
+    ['FitAI currently supports adults aged 18 or older.', 'FitAI hiện chỉ hỗ trợ người từ 18 tuổi trở lên.'],
+    ['Please verify your date of birth.', 'Vui lòng kiểm tra lại ngày sinh.'],
+    ['Height must be between 120 and 230 cm.', 'Chiều cao phải từ 120 đến 230 cm.'],
+    ['Current weight must be between 35 and 300 kg.', 'Cân nặng hiện tại phải từ 35 đến 300 kg.'],
+    ['Please select a valid activity level.', 'Vui lòng chọn mức độ vận động hợp lệ.'],
+    ['Please select a valid weight goal.', 'Vui lòng chọn mục tiêu cân nặng hợp lệ.'],
+    ['A weight-loss target must be lower than your current weight.', 'Mục tiêu giảm cân phải thấp hơn cân nặng hiện tại.'],
+    ['A weight-gain target must be higher than your current weight.', 'Mục tiêu tăng cân phải cao hơn cân nặng hiện tại.'],
+    ['A maintenance target must stay within 2 kg of your current weight.', 'Mục tiêu duy trì phải nằm trong khoảng 2 kg so với cân nặng hiện tại.']
+  ];
+
+  examples.forEach(([english, vietnamese]) => {
+    assert.equal(translateText(english, 'vi'), vietnamese);
+    assert.equal(translateText(vietnamese, 'en'), english);
+  });
+});
+
 test('all static Vietnamese text and accessibility labels on pages have English translations', async () => {
   const pagesDirectory = path.join(__dirname, '..', 'views', 'pages');
   const pageNames = fs.readdirSync(pagesDirectory).filter((name) => name.endsWith('.ejs'));
@@ -124,6 +154,20 @@ test('full activity option labels translate in both directions', () => {
   const english = 'Lightly active (regular walking)';
   assert.equal(translateText(vietnamese, 'en'), english);
   assert.equal(translateText(english, 'vi'), vietnamese);
+});
+
+test('daily activity summary units and confidence stay in the selected language', () => {
+  const examples = [
+    ['0 phút', '0 minutes'],
+    ['1 phút', '1 minute'],
+    ['Chưa đủ (0/7 ngày)', 'Insufficient (0/7 days)'],
+    ['Chưa đủ (4/7 ngày)', 'Insufficient (4/7 days)']
+  ];
+
+  examples.forEach(([vietnamese, english]) => {
+    assert.equal(translateText(vietnamese, 'en'), english);
+    assert.equal(translateText(english, 'vi'), vietnamese);
+  });
 });
 
 test('dynamic progress messages translate without losing their values', () => {

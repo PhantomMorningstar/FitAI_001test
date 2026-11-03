@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 const { createRateLimit } = require('../src/middleware/api-rate-limit.middleware');
 const { validateProductionConfig } = require('../src/config');
 
@@ -105,4 +106,52 @@ test('production rejects a placeholder Firebase project ID', () => {
   });
 
   assert.ok(errors.some((message) => message.includes('FIREBASE_PROJECT_ID')));
+});
+
+test('Firebase project configuration does not silently select a project', () => {
+  const environment = { ...process.env, NODE_ENV: 'development' };
+  [
+    'FIREBASE_PROJECT_ID',
+    'FIREBASE_API_KEY',
+    'FIREBASE_AUTH_DOMAIN',
+    'FIREBASE_STORAGE_BUCKET',
+    'FIREBASE_MESSAGING_SENDER_ID',
+    'FIREBASE_APP_ID'
+  ].forEach((name) => delete environment[name]);
+  const result = spawnSync(process.execPath, [
+    '-e',
+    "const config = require('./src/config'); process.stdout.write(JSON.stringify({ projectId: config.firebaseProjectId, webProjectId: config.firebaseWebConfig.projectId }));"
+  ], { cwd: path.join(__dirname, '..'), env: environment, encoding: 'utf8' });
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), { projectId: '', webProjectId: '' });
+});
+
+test('liveness and production readiness endpoints report different states', async () => {
+  const app = require('../src/app');
+  const previousEnvironment = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'production';
+  const server = app.listen(0);
+
+  try {
+    const address = server.address();
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+    const requestOptions = { headers: { 'x-forwarded-proto': 'https' } };
+    const [healthResponse, readinessResponse] = await Promise.all([
+      fetch(`${baseUrl}/healthz`, requestOptions),
+      fetch(`${baseUrl}/readyz`, requestOptions)
+    ]);
+
+    assert.equal(healthResponse.status, 200);
+    assert.equal((await healthResponse.json()).status, 'ok');
+    assert.equal(readinessResponse.status, 503);
+    const readiness = await readinessResponse.json();
+    assert.equal(readiness.status, 'not_ready');
+    assert.ok(readiness.errors.some((message) => message.includes('FIREBASE_PROJECT_ID')));
+  } finally {
+    process.env.NODE_ENV = previousEnvironment;
+    await new Promise((resolve, reject) => {
+      server.close((error) => error ? reject(error) : resolve());
+    });
+  }
 });

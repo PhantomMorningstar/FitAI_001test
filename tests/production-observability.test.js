@@ -58,5 +58,6 @@ test('Cloud Run container and health monitoring configuration are present', () =
   assert.match(dockerfile, /ENV NODE_ENV=production/);
   assert.match(dockerfile, /USER node/);
   assert.match(appSource, /app\.get\('\/healthz'/);
+  assert.match(appSource, /app\.get\('\/readyz'/);
   assert.match(appSource, /productionSecurity/);
 });

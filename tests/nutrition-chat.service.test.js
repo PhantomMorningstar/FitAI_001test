@@ -74,6 +74,37 @@ test('context allows nutrition fields but drops identity and implausible values'
   assert.equal(context.uid, undefined);
 });
 
+test('chat context keeps validated Health Connect values separate from manual diary data', () => {
+  const context = sanitizeContext({
+    consumedToday: { calories: 1600 },
+    healthConnectToday: {
+      dateKey: '2026-11-03',
+      steps: 6200,
+      activeMinutes: 45,
+      weightKg: null,
+      sleepHours: 7.5,
+      ownerId: 'must-not-leak'
+    }
+  });
+  assert.deepEqual(context.consumedToday, {
+    calories: 1600,
+    protein: null,
+    carbs: null,
+    fat: null,
+    fiber: null
+  });
+  assert.deepEqual(context.healthConnectToday, {
+    source: 'health_connect',
+    dateKey: '2026-11-03',
+    steps: 6200,
+    activeMinutes: 45,
+    weightKg: null,
+    sleepHours: 7.5
+  });
+  assert.doesNotMatch(JSON.stringify(context), /must-not-leak/);
+  assert.equal(sanitizeContext({ healthConnectToday: { dateKey: 'not-a-date', steps: 10 } }).healthConnectToday, null);
+});
+
 test('chat context preserves a validated vegan preference', () => {
   assert.equal(sanitizeContext({ dietaryPreference: 'vegan' }).dietaryPreference, 'vegan');
 });
@@ -153,6 +184,13 @@ test('Gemini chat receives structured, low-temperature, de-identified context', 
         targetCalories: 1800,
         macroTargets: { protein: 120 },
         consumedToday: { protein: 75 },
+        healthConnectToday: {
+          dateKey: '2026-11-03',
+          steps: 6200,
+          activeMinutes: 45,
+          weightKg: null,
+          sleepHours: 7.5
+        },
         email: 'must-not-leak@example.com'
       }
     },
@@ -173,6 +211,9 @@ test('Gemini chat receives structured, low-temperature, de-identified context', 
   assert.equal(captured.body.generationConfig.maxOutputTokens, 1600);
   assert.equal(captured.body.generationConfig.responseMimeType, 'application/json');
   assert.match(captured.body.systemInstruction.parts[0].text, /never invent/i);
+  assert.match(captured.body.systemInstruction.parts[0].text, /Keep sources separate/i);
+  assert.match(captured.body.contents.at(-1).parts[0].text, /"source":"health_connect"/);
+  assert.match(captured.body.contents.at(-1).parts[0].text, /"calories":null/);
   assert.doesNotMatch(JSON.stringify(captured.body), /must-not-leak/);
 });
 

@@ -379,6 +379,16 @@ a { color: inherit; }
     }
 }
 .auth-overview-card { margin-bottom: 0 !important; }
+.overview-collapsible-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; color: var(--text-main); font-weight: 750; }
+.overview-collapsible-summary:focus-visible,
+.meal-suggestions-heading:focus-visible { outline: 3px solid rgba(22, 163, 116, 0.28); outline-offset: 5px; border-radius: 8px; }
+.auth-overview-card[open] > .overview-collapsible-summary,
+.mini-status-details[open] > .overview-collapsible-summary { margin-bottom: 16px; }
+.auth-overview-card .streak-mini { margin: 0; }
+.mini-status-details .mini-status-grid { margin-top: 0; }
+.meal-suggestions-heading { cursor: pointer; }
+.meal-suggestions-card[open] > .meal-suggestions-heading { margin-bottom: 12px; }
+.meal-suggestions-card > .meal-suggestions-heading h2 { margin-bottom: 0; }
 .daily-focus-card { border-color: #b9ddcc; background: linear-gradient(145deg, #fff, #f1fbf6); }
 .daily-focus-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; }
 .daily-focus-heading h2 { font-size: clamp(22px, 3vw, 28px); }

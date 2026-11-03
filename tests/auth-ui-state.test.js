@@ -77,6 +77,24 @@ test('guest onboarding stays usable without writing to Firestore', () => {
   assert.match(appSource, /Hãy đăng nhập để lưu và đồng bộ dữ liệu này\./);
 });
 
+test('Firebase is initialized only from configured server values; unconfigured users stay local guests', () => {
+  assert.match(appSource, /const firebaseConfig = window\.FitAIWebConfig \|\| \{\}/);
+  assert.match(appSource, /if \(firebaseConfigured\) firebase\.initializeApp\(firebaseConfig\)/);
+  assert.match(appSource, /const db = firebaseConfigured \? firebase\.firestore\(\) : null/);
+  assert.match(appSource, /onAuthStateChanged\(callback\)[\s\S]*?callback\(null\)/);
+  assert.match(appSource, /auth\/firebase-config-missing/);
+  assert.doesNotMatch(appSource, /AIza[0-9A-Za-z_-]{20,}|fitai-test1-2c5b8/);
+});
+
+test('nutrition chat loads only the signed-in user current-day Health Connect document', () => {
+  assert.match(appSource, /async function loadTodayHealthConnectForChat\(\)[\s\S]*?FitAIDateUtils\.toDateKey\(\)/);
+  assert.match(appSource, /collection\('healthConnectEntries'\)[\s\S]*?where\('ownerId', '==', user\.uid\)/);
+  assert.match(appSource, /snapshot\.docs\.find\(\(document\) => document\.data\(\)\.dateKey === dateKey\)/);
+  assert.match(appSource, /data\.ownerId !== user\.uid \|\| data\.dateKey !== dateKey \|\| data\.source !== 'health_connect'/);
+  assert.match(appSource, /const healthConnectToday = await loadTodayHealthConnectForChat\(\)/);
+  assert.match(appSource, /healthConnectToday\s*\n\s*\}/);
+});
+
 test('account verification is visible and can be resent', () => {
   assert.match(appSource, /user\.emailVerified/);
   assert.match(appSource, /resend-verification-btn/);
@@ -107,6 +125,11 @@ test('sign out clears rendered calorie, macro, diary, and suggestion data withou
   assert.match(resetFunction, /renderMealSuggestions\(/);
   assert.match(resetFunction, /'dash-goal-cal': '--'/);
   assert.match(resetFunction, /diaryList\.innerHTML/);
+});
+
+test('updating onboarding suggestions opens the collapsed suggestions section', () => {
+  const revealFunction = appSource.match(/function revealMealSuggestions\(\) \{([\s\S]*?)\n\}/)?.[1] || '';
+  assert.match(revealFunction, /section\.open = true/);
 });
 
 test('clearing runtime state does not format a missing weight change', () => {

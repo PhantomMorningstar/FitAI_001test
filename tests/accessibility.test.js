@@ -35,7 +35,7 @@ test('interactive icon controls have accessible names', async () => {
 test('profile data visualizations have text alternatives', async () => {
   const profile = await render('profile.ejs');
   assert.match(profile, /<canvas[^>]+role="img"[^>]+aria-label=/);
-  assert.equal((profile.match(/<caption class="visually-hidden">/g) || []).length, 3);
+  assert.equal((profile.match(/<caption class="visually-hidden">/g) || []).length, 4);
   assert.equal((profile.match(/type="time"[^>]+aria-label=/g) || []).length, 4);
 });
 

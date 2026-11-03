@@ -120,7 +120,7 @@
 
             <div class="user-management-card">
                 <h3>Khám phá ở chế độ khách</h3>
-                <p>Bạn có thể xem giao diện trước khi đăng nhập. Dữ liệu ở chế độ khách chỉ nằm trên thiết bị này và không được đồng bộ lên Firebase.</p>
+                <p>Bạn có thể xem trước FitAI trước khi đăng nhập. Hồ sơ thiết lập ban đầu được lưu trên thiết bị này; nhật ký món ăn, cân nặng, vận động và giấc ngủ cần đăng nhập mới được lưu.</p>
                 <button type="button" class="btn btn-primary" id="continue-to-app-btn">Tiếp tục ở chế độ khách</button>
             </div>
         </div>
@@ -150,12 +150,14 @@
                     <div id="daily-focus-list" class="daily-focus-list" aria-live="polite"></div>
                 </section>
 
-                <div class="section-card auth-overview-card">
+                <details class="section-card auth-overview-card">
+                    <summary class="overview-collapsible-summary">
+                        <strong>Tài khoản</strong>
+                        <span id="account-status" class="streak-mini"><i class="fa-solid fa-shield-halved"></i> Đang kết nối an toàn...</span>
+                    </summary>
                     <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
                         <div>
-                            <h3 style="margin-bottom:6px;">Tài khoản</h3>
-                            <p style="color:var(--text-muted); font-size:13px;">Bạn có thể xem FitAI ở chế độ khách. Hãy đăng nhập để lưu và đồng bộ dữ liệu sức khỏe bằng Firebase.</p>
-                            <span id="account-status" class="streak-mini" style="margin-top:10px;"><i class="fa-solid fa-shield-halved"></i> Đang kết nối an toàn...</span>
+                            <p style="color:var(--text-muted); font-size:13px;">Chế độ khách dùng để xem thử và giữ hồ sơ thiết lập trên thiết bị. Hãy đăng nhập để lưu nhật ký sức khỏe và đồng bộ bằng Firebase.</p>
                         </div>
                         <div id="overview-auth-actions" style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
                             <button type="button" class="btn btn-primary" id="overview-login-btn">Đăng nhập</button>
@@ -173,7 +175,7 @@
                         </div>
                         <p id="overview-reset-status" class="auth-feedback" role="status" aria-live="polite" hidden></p>
                     </div>
-                </div>
+                </details>
 
                 <div class="dashboard-main-grid">
                     <div class="calorie-main-card">
@@ -217,8 +219,8 @@
                     </div>
                 </div>
 
-                <section id="meal-suggestions-section" class="section-card meal-suggestions-card" aria-labelledby="meal-suggestions-title" tabindex="-1">
-                    <div class="meal-suggestions-heading">
+                <details id="meal-suggestions-section" class="section-card meal-suggestions-card" aria-labelledby="meal-suggestions-title" tabindex="-1">
+                    <summary class="meal-suggestions-heading">
                         <div>
                             <span class="daily-focus-eyebrow">GỢI Ý THEO HỒ SƠ</span>
                             <h2 id="meal-suggestions-title">Ý tưởng món ăn theo mục tiêu của bạn</h2>
@@ -227,7 +229,7 @@
                             <span id="meal-suggestions-target" class="meal-suggestions-target">Hoàn thành bảng câu hỏi để xem gợi ý</span>
                             <span id="meal-dietary-status" class="meal-suggestions-target meal-dietary-status" hidden></span>
                         </div>
-                    </div>
+                    </summary>
                     <p id="meal-suggestions-guidance" class="subtitle">
                         FitAI dựa trên mục tiêu calorie, protein, mức vận động và dị ứng đã chọn.
                     </p>
@@ -243,26 +245,29 @@
                     <p id="meal-suggestions-disclaimer" class="metric-disclaimer">
                         Các con số là ngân sách cho cả bữa, không phải dinh dưỡng đã tính của từng món gợi ý. Muốn biết khẩu phần thực tế, hãy cân nguyên liệu và tra cứu đúng thực phẩm trên USDA trước khi lưu.
                     </p>
-                </section>
+                </details>
 
-                <div class="mini-status-grid">
-                    <div class="mini-card">
-                        <div class="mini-icon"><i class="fa-solid fa-weight-scale"></i></div>
-                        <div class="mini-info"><small>Cân nặng</small><strong id="dash-current-w">--</strong></div>
+                <details class="section-card mini-status-details">
+                    <summary class="overview-collapsible-summary">Chỉ số cơ thể và chuyển hóa</summary>
+                    <div class="mini-status-grid">
+                        <div class="mini-card">
+                            <div class="mini-icon"><i class="fa-solid fa-weight-scale"></i></div>
+                            <div class="mini-info"><small>Cân nặng</small><strong id="dash-current-w">--</strong></div>
+                        </div>
+                        <div class="mini-card">
+                            <div class="mini-icon" style="color:#8e44ad;"><i class="fa-solid fa-chart-simple"></i></div>
+                            <div class="mini-info"><small>BMI</small><strong><span id="dash-bmi">--</span> <span id="dash-bmi-category"></span></strong></div>
+                        </div>
+                        <div class="mini-card">
+                            <div class="mini-icon" style="color:#e67e22;"><i class="fa-solid fa-fire-flame-simple"></i></div>
+                            <div class="mini-info"><small>BMR ước tính</small><strong><span id="dash-bmr">--</span> kcal/ngày</strong></div>
+                        </div>
+                        <div class="mini-card">
+                            <div class="mini-icon" style="color:#16a085;"><i class="fa-solid fa-bolt"></i></div>
+                            <div class="mini-info"><small>TDEE ước tính</small><strong><span id="dash-tdee">--</span> kcal/ngày</strong></div>
+                        </div>
                     </div>
-                    <div class="mini-card">
-                        <div class="mini-icon" style="color:#8e44ad;"><i class="fa-solid fa-chart-simple"></i></div>
-                        <div class="mini-info"><small>BMI</small><strong><span id="dash-bmi">--</span> <span id="dash-bmi-category"></span></strong></div>
-                    </div>
-                    <div class="mini-card">
-                        <div class="mini-icon" style="color:#e67e22;"><i class="fa-solid fa-fire-flame-simple"></i></div>
-                        <div class="mini-info"><small>BMR ước tính</small><strong><span id="dash-bmr">--</span> kcal/ngày</strong></div>
-                    </div>
-                    <div class="mini-card">
-                        <div class="mini-icon" style="color:#16a085;"><i class="fa-solid fa-bolt"></i></div>
-                        <div class="mini-info"><small>TDEE ước tính</small><strong><span id="dash-tdee">--</span> kcal/ngày</strong></div>
-                    </div>
-                </div>
+                </details>
             </div>
         </main>
 

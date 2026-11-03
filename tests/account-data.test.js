@@ -132,6 +132,7 @@ test('account data export queries each supported collection for the signed-in UI
     { collectionName: 'weightEntries', id: 'weight-a', ownerId: 'user-a', weightKg: 68 },
     { collectionName: 'activityEntries', id: 'activity-a', ownerId: 'user-a', steps: 7000 },
     { collectionName: 'wellnessEntries', id: 'wellness-a', ownerId: 'user-a', sleepHours: 7 },
+    { collectionName: 'healthConnectEntries', id: 'health-a', ownerId: 'user-a', steps: 8000 },
     { collectionName: 'diaryDayStatuses', id: 'status-a', ownerId: 'user-a', completed: true }
   ], { 'user-a': { ownerId: 'user-a', height: 170 } });
 
@@ -146,6 +147,7 @@ test('account data export queries each supported collection for the signed-in UI
   assert.equal(result.weightEntries.length, 1);
   assert.equal(result.activityEntries.length, 1);
   assert.equal(result.wellnessEntries.length, 1);
+  assert.equal(result.healthConnectEntries.length, 1);
   assert.equal(result.diaryDayStatuses.length, 1);
 });
 
@@ -155,6 +157,7 @@ test('account deletion batches owned records, includes legacy diaries, and prese
     { collectionName: 'foodDiaries', id: 'meal-legacy', userId: 'user-a' },
     { collectionName: 'foodDiaries', id: 'meal-other', ownerId: 'user-b' },
     { collectionName: 'weightEntries', id: 'weight-other', ownerId: 'user-b' },
+    { collectionName: 'healthConnectEntries', id: 'health-owned', ownerId: 'user-a' },
     ...Array.from({ length: 451 }, (_, index) => ({
       collectionName: 'activityEntries',
       id: `activity-${index}`,
@@ -167,9 +170,10 @@ test('account deletion batches owned records, includes legacy diaries, and prese
   await deleteAccountData(db, 'user-a');
 
   assert.equal(db.batches.length, 2);
-  assert.deepEqual(db.batches.map((batch) => batch.length), [450, 3]);
+  assert.deepEqual(db.batches.map((batch) => batch.length), [450, 4]);
   assert.ok(db.deletedPaths.includes('foodDiaries/meal-legacy'));
   assert.ok(db.deletedPaths.includes('profiles/user-a'));
+  assert.ok(db.deletedPaths.includes('healthConnectEntries/health-owned'));
   assert.ok(!db.deletedPaths.includes('foodDiaries/meal-other'));
   assert.ok(!db.deletedPaths.includes('weightEntries/weight-other'));
   assert.deepEqual(records.map(({ id }) => id), ['meal-other', 'weight-other']);
@@ -185,6 +189,7 @@ test('account data controls require reauthentication and target the active UID',
   assert.match(profile, /id="delete-account-btn"/);
   assert.match(profile, /id="delete-account-password"/);
   assert.match(scripts, /account-data-utils\.js/);
+  assert.match(profile, /health-connect-history-section/);
   assert.match(app, /await user\.reauthenticateWithCredential\(credential\)/);
   assert.match(app, /deleteAccountData\(db, user\.uid\)/);
   assert.match(app, /clearLocalAccountData\(localStorage, user\.uid\)/);

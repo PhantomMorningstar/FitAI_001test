@@ -71,3 +71,15 @@ test('wellness history is owner-scoped and validates sleep and stress', () => {
   assert.match(rules, /request\.resource\.data\.stressLevel >= 1/);
   assert.match(rules, /request\.resource\.data\.stressLevel <= 5/);
 });
+
+test('Health Connect records use strict owner/date validation and separate fields', () => {
+  assert.match(rules, /match \/healthConnectEntries\/\{entryId\}/);
+  assert.match(rules, /function validHealthConnectEntry\(\)/);
+  assert.match(rules, /'steps',\s*'activeMinutes',\s*'weightKg',\s*'sleepHours'/);
+  assert.match(rules, /request\.resource\.data\.source == 'health_connect'/);
+  assert.match(rules, /request\.resource\.data\.ownerId == request\.auth\.uid/);
+  assert.match(rules, /entryId == request\.auth\.uid \+ "_" \+ request\.resource\.data\.dateKey/);
+  assert.match(rules, /allow get: if isOwnDatedEntryId\(entryId\) && ownsExistingDocument\(\);/);
+  assert.match(rules, /allow list: if ownsExistingDocument\(\);/);
+  assert.match(rules, /request\.resource\.data\.updatedAt is timestamp/);
+});

@@ -34,6 +34,7 @@ test('every Vietnamese runtime UI string has an English translation', () => {
   const sourceFiles = [
     '../public/assets/js/app.js',
     '../public/assets/js/daily-focus-utils.js',
+    '../public/assets/js/health-connect-utils.js',
     '../public/assets/js/image-utils.js',
     '../public/assets/js/pwa.js',
     '../public/assets/js/roadmap-utils.js',

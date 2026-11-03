@@ -327,6 +327,55 @@ test('wellness history accepts valid owner data and rejects spoofing', async () 
   }));
 });
 
+test('Health Connect records are private, strict, and upsertable only for their owner and date', async () => {
+  const timestamp = Timestamp.now();
+  const ownEntry = doc(dbFor('user-a'), 'healthConnectEntries/user-a_2026-07-23');
+  const validEntry = {
+    ownerId: 'user-a',
+    dateKey: '2026-07-23',
+    steps: 8000,
+    activeMinutes: 35,
+    weightKg: 70.5,
+    sleepHours: 7.25,
+    source: 'health_connect',
+    updatedAt: timestamp
+  };
+  await assertSucceeds(setDoc(ownEntry, validEntry));
+  await assertSucceeds(setDoc(ownEntry, { ...validEntry, steps: 8200, updatedAt: Timestamp.now() }));
+  await assertSucceeds(getDoc(ownEntry));
+  await assertFails(getDoc(doc(dbFor('user-b'), 'healthConnectEntries/user-a_2026-07-23')));
+  await assertFails(updateDoc(doc(dbFor('user-b'), 'healthConnectEntries/user-a_2026-07-23'), { steps: 1 }));
+  await assertFails(deleteDoc(doc(dbFor('user-b'), 'healthConnectEntries/user-a_2026-07-23')));
+  await assertFails(setDoc(doc(dbFor('user-a'), 'healthConnectEntries/user-b_2026-07-23'), validEntry));
+  await assertFails(setDoc(doc(dbFor('user-a'), 'healthConnectEntries/user-a_2026-07-24'), validEntry));
+  await assertFails(setDoc(ownEntry, { ...validEntry, weightKg: 600 }));
+  await assertFails(setDoc(ownEntry, { ...validEntry, sleepHours: 25 }));
+  await assertFails(setDoc(ownEntry, { ...validEntry, source: 'manual' }));
+  await assertFails(setDoc(ownEntry, { ...validEntry, unexpected: true }));
+  const secondEntry = doc(dbFor('user-a'), 'healthConnectEntries/user-a_2026-07-24');
+  await assertSucceeds(setDoc(secondEntry, {
+    ...validEntry,
+    dateKey: '2026-07-24',
+    weightKg: null,
+    sleepHours: null
+  }));
+  const ownerQuery = query(
+    collection(dbFor('user-a'), 'healthConnectEntries'),
+    where('ownerId', '==', 'user-a')
+  );
+  assert.equal((await assertSucceeds(getDocs(ownerQuery))).size, 2);
+  await assertFails(getDocs(collection(dbFor('user-b'), 'healthConnectEntries')));
+  await assertSucceeds(deleteDoc(ownEntry));
+  await assertFails(deleteDoc(secondEntry));
+  await assertFails(getDoc(doc(guestDb(), 'healthConnectEntries/user-a_2026-07-23')));
+  await seed((db) => setDoc(doc(db, 'healthConnectEntries/user-a_2026-07-26'), {
+    ...validEntry,
+    ownerId: 'user-b',
+    dateKey: '2026-07-26'
+  }));
+  await assertFails(getDoc(doc(dbFor('user-a'), 'healthConnectEntries/user-a_2026-07-26')));
+});
+
 test('owner-scoped history queries return only the current user records', async () => {
   const timestamp = Timestamp.now();
   await seed(async (db) => {

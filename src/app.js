@@ -24,6 +24,15 @@ app.get('/healthz', (req, res) => res.json({
   status: 'ok',
   release: process.env.APP_RELEASE || 'development'
 }));
+app.get('/readyz', (req, res) => {
+  const errors = config.validateProductionConfig(process.env);
+  const ready = errors.length === 0;
+  return res.status(ready ? 200 : 503).json({
+    status: ready ? 'ready' : 'not_ready',
+    ...(ready ? {} : { errors }),
+    release: process.env.APP_RELEASE || 'development'
+  });
+});
 app.use('/api', apiRoutes);
 app.use('/', pageRoutes);
 app.use(notFound);

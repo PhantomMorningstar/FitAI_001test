@@ -48,14 +48,15 @@
 
     async function loadAccountData(db, user) {
         const [profileSnapshot, ownedDiarySnapshot, legacyDiarySnapshot, weightSnapshot,
-            activitySnapshot, wellnessSnapshot, diaryStatusSnapshot] = await Promise.all([
+            activitySnapshot, wellnessSnapshot, diaryStatusSnapshot, healthConnectSnapshot] = await Promise.all([
             db.collection('profiles').doc(user.uid).get(),
             db.collection('foodDiaries').where('ownerId', '==', user.uid).get(),
             db.collection('foodDiaries').where('userId', '==', user.uid).get(),
             db.collection('weightEntries').where('ownerId', '==', user.uid).get(),
             db.collection('activityEntries').where('ownerId', '==', user.uid).get(),
             db.collection('wellnessEntries').where('ownerId', '==', user.uid).get(),
-            db.collection('diaryDayStatuses').where('ownerId', '==', user.uid).get()
+            db.collection('diaryDayStatuses').where('ownerId', '==', user.uid).get(),
+            db.collection('healthConnectEntries').where('ownerId', '==', user.uid).get()
         ]);
 
         return {
@@ -69,7 +70,8 @@
             weightEntries: serializeDocuments([weightSnapshot]),
             activityEntries: serializeDocuments([activitySnapshot]),
             wellnessEntries: serializeDocuments([wellnessSnapshot]),
-            diaryDayStatuses: serializeDocuments([diaryStatusSnapshot])
+            diaryDayStatuses: serializeDocuments([diaryStatusSnapshot]),
+            healthConnectEntries: serializeDocuments([healthConnectSnapshot])
         };
     }
 
@@ -80,7 +82,8 @@
             ['weightEntries', 'ownerId'],
             ['activityEntries', 'ownerId'],
             ['wellnessEntries', 'ownerId'],
-            ['diaryDayStatuses', 'ownerId']
+            ['diaryDayStatuses', 'ownerId'],
+            ['healthConnectEntries', 'ownerId']
         ];
         const documents = new Map();
         for (const [collectionName, ownerField] of queryPlans) {

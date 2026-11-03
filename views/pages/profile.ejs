@@ -209,9 +209,30 @@
                         </div>
                     </section>
 
+                    <section class="section-card" id="health-connect-history-section">
+                        <h3><i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i> Dữ liệu đồng bộ từ Health Connect</h3>
+                        <p class="subtitle">Bản sao riêng được nhập từ ứng dụng FitAI Health Connect trên điện thoại. Dữ liệu này không thay thế hoặc ghi đè các mục nhập thủ công bên dưới.</p>
+                        <p id="health-connect-history-status" class="auth-feedback" role="status" aria-live="polite">Đang tải dữ liệu Health Connect…</p>
+                        <div class="weight-history-table-wrap">
+                            <table class="weight-history-table">
+                                <caption class="visually-hidden">Dữ liệu sức khỏe đã đồng bộ từ Health Connect</caption>
+                                <thead>
+                                    <tr>
+                                        <th>Ngày</th>
+                                        <th>Bước chân</th>
+                                        <th>Phút vận động</th>
+                                        <th>Cân nặng</th>
+                                        <th>Giấc ngủ</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="health-connect-history-list"></tbody>
+                            </table>
+                        </div>
+                    </section>
+
                     <section class="section-card ai-assistant-chat-box" aria-labelledby="nutrition-chat-heading">
                         <h3 id="nutrition-chat-heading"><i class="fa-solid fa-robot" style="color:var(--primary-color);" aria-hidden="true"></i> Trợ lý dinh dưỡng AI</h3>
-                        <p class="subtitle" style="margin-bottom:15px;">Hỏi về cách áp dụng mục tiêu năng lượng và macro của bạn. AI không thay thế bác sĩ và không tự thay đổi kế hoạch.</p>
+                        <p class="subtitle" style="margin-bottom:15px;">Hỏi về mục tiêu năng lượng, macro và dữ liệu sức khỏe đã đồng bộ hôm nay. Nhật ký ăn thủ công và Health Connect được giữ riêng. AI không thay thế bác sĩ và không tự thay đổi kế hoạch.</p>
                         <div class="chat-display-area" id="ai-chat-history" role="log" aria-live="polite" aria-relevant="additions" aria-label="Lịch sử trò chuyện">
                             <div class="ai-msg"><strong>FitAI:</strong> Bạn muốn được hỗ trợ gì về kế hoạch dinh dưỡng hôm nay?</div>
                         </div>
@@ -228,7 +249,7 @@
         <%- include('../partials/bottom-nav', { activePage: 'profile' }) %>
     </div>
     <%- include('../partials/app-scripts', {
-        extraScripts: ['activity-utils.js', 'wellness-utils.js', 'reminder-utils.js', 'weight-utils.js']
+        extraScripts: ['activity-utils.js', 'wellness-utils.js', 'reminder-utils.js', 'weight-utils.js', 'health-connect-utils.js']
     }) %>
 </body>
 </html>

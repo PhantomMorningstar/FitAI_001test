@@ -28,6 +28,13 @@ function sanitizeContext(context) {
     const parsed = Number(value);
     return Number.isFinite(parsed) && parsed >= min && parsed <= max ? parsed : null;
   };
+  const nullableNumber = (value, min, max) => (
+    value === null || value === undefined ? null : number(value, min, max)
+  );
+  const healthConnect = source.healthConnectToday && typeof source.healthConnectToday === 'object'
+    ? source.healthConnectToday
+    : null;
+  const healthConnectDateKey = cleanText(healthConnect?.dateKey, 10);
   return {
     language: source.language === 'en' ? 'en' : 'vi',
     goal: ['lose', 'maintain', 'gain'].includes(source.goal) ? source.goal : null,
@@ -52,6 +59,16 @@ function sanitizeContext(context) {
       fat: number(source.consumedToday?.fat, 0, 1000),
       fiber: number(source.consumedToday?.fiber, 0, 300)
     },
+    healthConnectToday: healthConnect && /^\d{4}-\d{2}-\d{2}$/.test(healthConnectDateKey)
+      ? {
+        source: 'health_connect',
+        dateKey: healthConnectDateKey,
+        steps: nullableNumber(healthConnect.steps, 0, 100000),
+        activeMinutes: nullableNumber(healthConnect.activeMinutes, 0, 1440),
+        weightKg: nullableNumber(healthConnect.weightKg, 0, 500),
+        sleepHours: nullableNumber(healthConnect.sleepHours, 0, 24)
+      }
+      : null,
     allergies: Array.isArray(source.allergies)
       ? source.allergies.map((value) => cleanText(value, 40)).filter(Boolean).slice(0, 10)
       : []
@@ -188,7 +205,9 @@ async function chatNutrition({ input, apiKey, model, fetchImpl = fetch }) {
 
   const systemInstruction = [
     'You are FitAI, a conservative nutrition education assistant for adults.',
-    'Use only the supplied calculated profile and diary totals; never invent missing measurements.',
+    'Use only the supplied profile, FitAI food diary totals, and Health Connect summary; never invent missing measurements.',
+    'Keep sources separate: consumedToday is food manually logged in FitAI, while healthConnectToday is the separately synced phone summary. Never combine or overwrite these sources.',
+    'Use healthConnectToday only for its dateKey and fields. If it is null or a field is null, say that data is unavailable; do not substitute a manual entry or profile value. A zero is a synced value and may reflect no source records, so do not claim it proves no activity.',
     'Do not diagnose, treat disease, prescribe supplements or medication, or replace a clinician.',
     'Never recommend calories below the supplied target or override the app safety engine.',
     'Do not estimate food nutrients without a verified database record and measured portion; recommend USDA lookup instead.',

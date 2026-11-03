@@ -1,19 +1,40 @@
 // ==========================================
 // 🔥 FIREBASE PROJECT CONFIGURATION
 // ==========================================
-const firebaseConfig = window.FitAIWebConfig?.apiKey ? window.FitAIWebConfig : {
-    apiKey: "AIzaSyCZW8xPv4znydLYpRkqwhhv5RBtsW-gVug",
-    authDomain: "fitai-test1-2c5b8.firebaseapp.com",
-    projectId: "fitai-test1-2c5b8",
-    storageBucket: "fitai-test1-2c5b8.firebasestorage.app",
-    messagingSenderId: "453755043705",
-    appId: "1:453755043705:web:66848b26b375e38f4cb9a8",
-    measurementId: "G-X1DRJG10YS"
-};
+const firebaseConfig = window.FitAIWebConfig || {};
+const firebaseConfigured = [
+    'apiKey',
+    'authDomain',
+    'projectId',
+    'storageBucket',
+    'messagingSenderId',
+    'appId'
+].every((key) => typeof firebaseConfig[key] === 'string' && firebaseConfig[key].trim());
 
-firebase.initializeApp(firebaseConfig);
-const db = firebase.firestore();
-const auth = firebase.auth();
+if (firebaseConfigured) firebase.initializeApp(firebaseConfig);
+const db = firebaseConfigured ? firebase.firestore() : null;
+const unavailableFirebaseError = () => Object.assign(
+    new Error('Firebase chưa được cấu hình. Bạn vẫn có thể tiếp tục ở chế độ khách.'),
+    { code: 'auth/firebase-config-missing' }
+);
+const auth = firebaseConfigured ? firebase.auth() : {
+    currentUser: null,
+    useDeviceLanguage() {},
+    onAuthStateChanged(callback) {
+        Promise.resolve().then(() => callback(null));
+        return () => {};
+    },
+    async signOut() {},
+    async createUserWithEmailAndPassword() {
+        throw unavailableFirebaseError();
+    },
+    async signInWithEmailAndPassword() {
+        throw unavailableFirebaseError();
+    },
+    async sendPasswordResetEmail() {
+        throw unavailableFirebaseError();
+    }
+};
 auth.useDeviceLanguage();
 
 async function ensureAuthenticatedUser() {
@@ -73,7 +94,8 @@ function getAuthErrorMessage(error) {
         'auth/network-request-failed': 'Không thể kết nối Firebase. Hãy kiểm tra Internet.',
         'auth/admin-restricted-operation': 'Phương thức đăng nhập này đang bị tắt trong Firebase.',
         'auth/sign-in-required': 'Hãy đăng nhập để lưu và đồng bộ dữ liệu này.',
-        'auth/account-already-signed-in': 'Bạn đã đăng nhập. Hãy đăng xuất trước khi tạo tài khoản khác.'
+        'auth/account-already-signed-in': 'Bạn đã đăng nhập. Hãy đăng xuất trước khi tạo tài khoản khác.',
+        'auth/firebase-config-missing': 'Firebase chưa được cấu hình. Bạn vẫn có thể tiếp tục ở chế độ khách.'
     };
     return messages[error?.code] || 'Không thể hoàn tất thao tác tài khoản. Vui lòng thử lại.';
 }
@@ -561,6 +583,7 @@ function revealMealSuggestions() {
     const section = document.getElementById('meal-suggestions-section');
     const status = document.getElementById('meal-suggestions-status');
     if (!section) return;
+    section.open = true;
     if (status) {
         status.textContent = 'Đã cập nhật gợi ý món ăn theo thông tin mới của bạn.';
         status.hidden = false;
@@ -1356,6 +1379,30 @@ async function loadWellnessHistory() {
     }
 }
 
+async function loadHealthConnectHistory() {
+    const tableBody = document.getElementById('health-connect-history-list');
+    const status = document.getElementById('health-connect-history-status');
+    if (!tableBody || !status || typeof FitAIHealthConnectUtils === 'undefined') return;
+    try {
+        const user = await ensureAuthenticatedUser();
+        const requestedUid = user.uid;
+        const snapshot = await db.collection('healthConnectEntries')
+            .where('ownerId', '==', requestedUid)
+            .get();
+        if (auth.currentUser?.uid !== requestedUid) return;
+        FitAIHealthConnectUtils.renderEntries(
+            snapshot.docs.map((document) => document.data()),
+            tableBody,
+            status
+        );
+    } catch (error) {
+        console.error('Unable to load Health Connect history:', error);
+        tableBody.replaceChildren();
+        const codeSuffix = error.code ? ` (${error.code})` : '';
+        status.textContent = `${translateUI('Không thể tải dữ liệu Health Connect. Kiểm tra đăng nhập và quyền Firestore.')}${codeSuffix}`;
+    }
+}
+
 function renderPersonalizedRoadmap(roadmap) {
     const container = document.getElementById('personalized-roadmap');
     if (!container || !roadmap) return;
@@ -1908,7 +1955,7 @@ document.addEventListener("DOMContentLoaded", () => {
             const verification = user && !user.emailVerified ? ' — email chưa xác minh' : '';
             accountStatus.append(icon, document.createTextNode(user
                 ? ` Đã đăng nhập: ${user.email}${verification}`
-                : ' Chế độ khách — dữ liệu cloud chưa được lưu'));
+                : ' Chế độ xem thử — nhật ký sức khỏe chưa được lưu'));
         }
     }
 
@@ -2859,6 +2906,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
         if (!user || user.isAnonymous) {
             setProfileAuthState(null);
+            const healthConnectStatus = document.getElementById('health-connect-history-status');
+            const healthConnectList = document.getElementById('health-connect-history-list');
+            if (healthConnectList) healthConnectList.replaceChildren();
+            if (healthConnectStatus) healthConnectStatus.textContent = translateUI('Đăng nhập để xem dữ liệu Health Connect của tài khoản.');
             const settingsPanel = document.getElementById('settings-panel');
             if (settingsPanel) settingsPanel.style.display = 'none';
             setOverviewAuthState(null);
@@ -2902,6 +2953,7 @@ document.addEventListener("DOMContentLoaded", () => {
             loadWeightHistory();
             loadActivityHistory();
             loadWellnessHistory();
+            loadHealthConnectHistory();
             updateDailyFocus();
         }
     });
@@ -3129,6 +3181,31 @@ document.addEventListener("DOMContentLoaded", () => {
         return age;
     }
 
+    async function loadTodayHealthConnectForChat() {
+        const user = await ensureAuthenticatedUser();
+        const dateKey = FitAIDateUtils.toDateKey();
+        const snapshot = await db.collection('healthConnectEntries')
+            .where('ownerId', '==', user.uid)
+            .get();
+        if (auth.currentUser?.uid !== user.uid) {
+            throw new Error('Tài khoản đã thay đổi. Vui lòng gửi lại câu hỏi.');
+        }
+        const todayEntry = snapshot.docs.find((document) => document.data().dateKey === dateKey);
+        if (!todayEntry) return null;
+
+        const data = todayEntry.data();
+        if (data.ownerId !== user.uid || data.dateKey !== dateKey || data.source !== 'health_connect') {
+            throw new Error('Không thể xác minh dữ liệu Health Connect hôm nay.');
+        }
+        return {
+            dateKey,
+            steps: data.steps,
+            activeMinutes: data.activeMinutes,
+            weightKg: data.weightKg,
+            sleepHours: data.sleepHours
+        };
+    }
+
     const nutritionChatForm = document.getElementById('nutrition-chat-form');
     const nutritionChatHistory = [];
     if (nutritionChatForm && aiChatSendBtn) {
@@ -3154,6 +3231,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 status.textContent = 'FitAI đang chuẩn bị câu trả lời...';
             }
             try {
+                const healthConnectToday = await loadTodayHealthConnectForChat();
                 const response = await firebaseAuthenticatedFetch('/api/nutrition/chat', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -3177,7 +3255,8 @@ document.addEventListener("DOMContentLoaded", () => {
                                 fiber: consumedFiber
                             },
                             allergies: globalProfileData.allergies,
-                            dietaryPreference: globalProfileData.dietaryPreference || 'omnivore'
+                            dietaryPreference: globalProfileData.dietaryPreference || 'omnivore',
+                            healthConnectToday
                         }
                     })
                 });

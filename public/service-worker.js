@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'fitai-shell-v64';
+const CACHE_VERSION = 'fitai-shell-v93';
 const APP_SHELL = [
   '/',
   '/roadmap',
@@ -9,13 +9,14 @@ const APP_SHELL = [
   '/manifest.webmanifest',
   '/assets/css/main.css',
   '/assets/icons/fitai-icon.svg',
-  '/assets/js/i18n.js?v=61',
+  '/assets/js/i18n.js?v=77',
   '/assets/js/date-utils.js',
   '/assets/js/dietary-utils.js?v=54',
   '/assets/js/daily-focus-utils.js',
   '/assets/js/pwa.js',
   '/assets/js/motion.js',
   '/assets/js/image-utils.js',
+  '/assets/js/yolo-detection.js',
   '/assets/js/activity-utils.js',
   '/assets/js/wellness-utils.js',
   '/assets/js/reminder-utils.js',
@@ -23,8 +24,9 @@ const APP_SHELL = [
   '/assets/js/roadmap-utils.js',
   '/assets/js/plan-calibration-utils.js',
   '/assets/js/food-entry-utils.js',
+  '/assets/js/food-quantity-utils.js',
   '/assets/js/account-data-utils.js',
-  '/assets/js/app.js?v=60'
+  '/assets/js/app.js?v=78'
 ];
 
 self.addEventListener('install', (event) => {

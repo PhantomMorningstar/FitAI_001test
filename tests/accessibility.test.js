@@ -41,25 +41,33 @@ test('profile data visualizations have text alternatives', async () => {
 
 test('camera recognition requires an explicit accessible confirmation step', async () => {
   const camera = await render('camera.ejs');
-  assert.match(camera, /id="food-camera-capture"[^>]+capture="environment"/);
+  assert.doesNotMatch(camera, /food-camera-capture|capture-image-btn/);
   assert.match(camera, /id="food-upload"[^>]+accept="image\/jpeg,image\/png,image\/webp,image\/gif"/);
+  assert.match(camera, /id="upload-image-btn"[^>]*>[\s\S]*?Chọn ảnh<\/button>/);
   assert.match(camera, /id="vision-confidence"[^>]+role="status"/);
-  assert.match(camera, /id="confirm-food-candidate-btn"[^>]*>Xác nhận gợi ý này<\/button>/);
+  assert.match(camera, /id="confirm-food-candidate-btn"[^>]*>Chọn gợi ý và xem dinh dưỡng<\/button>/);
+  assert.match(camera, /id="detect-objects-btn"[^>]*>Đếm và định vị vật thể bằng YOLO<\/button>/);
+  assert.match(camera, /id="confirm-object-counts"[^>]+type="checkbox"/);
+  assert.match(camera, /id="yolo-detection-overlay"[^>]+aria-hidden="true"/);
+  assert.match(camera, /id="vision-combined-counts"[^>]+aria-labelledby="vision-combined-counts-title"/);
+  assert.match(camera, /id="vision-combined-count-list"/);
+  assert.match(camera, /id="continue-without-yolo-btn"[^>]*>Tiếp tục chỉ với Gemini<\/button>/);
 });
 
-test('camera barcode scanner has labelled controls and a manual fallback', async () => {
+test('camera sourced nutrition requires explicit serving units and record confirmation', async () => {
   const camera = await render('camera.ejs');
-  assert.match(camera, /id="barcode-video"[^>]+aria-label="Khung hình quét mã vạch"/);
-  assert.match(camera, /id="barcode-input"[^>]+inputmode="numeric"/);
-  assert.match(camera, /id="barcode-status"[^>]+role="status"/);
-  assert.match(camera, /id="lookup-barcode-btn"/);
-});
-
-test('branded foods can confirm a missing fiber value from the product label', async () => {
-  const camera = await render('camera.ejs');
-  assert.match(camera, /id="label-fiber-confirmation"[^>]+hidden/);
-  assert.match(camera, /id="confirm-label-fiber-zero"[^>]+type="checkbox"/);
-  assert.match(camera, /xác nhận chất xơ là 0 g/);
+  assert.match(camera, /id="food-serving-grams"[^>]+type="number"[^>]+min="1"[^>]+max="2000"/);
+  assert.match(camera, /id="food-serving-unit"[^>]+aria-label="Đơn vị khẩu phần"/);
+  assert.match(camera, /id="food-serving-count"[^>]+type="number"[^>]+min="1"[^>]+max="100"/);
+  assert.match(camera, /id="food-serving-count"[^>]+aria-describedby="food-serving-count-help"/);
+  assert.match(camera, /id="manual-food-nutrition"[^>]+aria-labelledby="manual-food-nutrition-title"/);
+  assert.match(camera, /id="manual-food-calories"[^>]+required/);
+  assert.match(camera, /id="manual-food-search-online"[^>]+target="_blank"[^>]+rel="noopener noreferrer"/);
+  assert.match(camera, /id="manual-food-fiber-field"/);
+  assert.match(camera, /id="preview-manual-food-nutrition"[^>]*>Xem lại số liệu đã nhập<\/button>/);
+  assert.match(camera, /id="analysis-data-quality"[^>]*>Các giá trị lấy từ bản ghi nguồn/);
+  assert.match(camera, /id="confirm-nutrition-estimate"[^>]+type="checkbox"/);
+  assert.doesNotMatch(camera, /barcode|UPC\/EAN/i);
 });
 
 test('health safety screening is visible in the first onboarding step', async () => {

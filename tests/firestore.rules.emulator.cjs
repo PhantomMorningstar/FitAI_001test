@@ -157,6 +157,11 @@ test('food diary creation requires ownerId to match authenticated UID', async ()
   const missingTimestamp = validFoodEntry('user-a', timestamp);
   delete missingTimestamp.timestamp;
   await assertSucceeds(addDoc(collection(dbFor('user-a'), 'foodDiaries'), validFoodEntry('user-a', timestamp)));
+  const partialMlEntry = validFoodEntry('user-a', timestamp);
+  partialMlEntry.fiber = null;
+  partialMlEntry.servingMl = 250;
+  delete partialMlEntry.servingGrams;
+  await assertSucceeds(addDoc(collection(dbFor('user-a'), 'foodDiaries'), partialMlEntry));
   await assertFails(addDoc(collection(dbFor('user-a'), 'foodDiaries'), validFoodEntry('user-b', timestamp)));
   await assertFails(addDoc(collection(guestDb(), 'foodDiaries'), validFoodEntry('user-a', timestamp)));
   await assertFails(addDoc(collection(dbFor('user-a'), 'foodDiaries'), missingTimestamp));
@@ -169,6 +174,14 @@ test('food diary rejects negative, implausible, malformed, and unknown values', 
   await assertFails(addDoc(diary, { ...validFoodEntry('user-a'), servingGrams: 0 }));
   await assertFails(addDoc(diary, { ...validFoodEntry('user-a'), servingGrams: 2001 }));
   await assertFails(addDoc(diary, { ...validFoodEntry('user-a'), calories: '520' }));
+  await assertFails(addDoc(diary, {
+    ...validFoodEntry('user-a'),
+    servingGrams: null,
+    servingMl: 250
+  }));
+  const missingServing = validFoodEntry('user-a');
+  delete missingServing.servingGrams;
+  await assertFails(addDoc(diary, missingServing));
   await assertFails(addDoc(diary, { ...validFoodEntry('user-a'), admin: true }));
 });
 

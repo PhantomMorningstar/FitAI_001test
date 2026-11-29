@@ -3,19 +3,24 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { once } = require('node:events');
+const app = require('../src/app');
 const { createRateLimit } = require('../src/middleware/api-rate-limit.middleware');
 const { validateProductionConfig } = require('../src/config');
 
-test('production rejects missing, demo, and placeholder USDA keys', () => {
-  assert.ok(validateProductionConfig({ NODE_ENV: 'production' }).length);
-  assert.ok(validateProductionConfig({ NODE_ENV: 'production', FDC_API_KEY: 'DEMO_KEY' }).length);
-  assert.ok(validateProductionConfig({
-    NODE_ENV: 'production',
-    FDC_API_KEY: 'your_data_gov_key'
-  }).length);
+test('production requires Firebase configuration but no external food database key', () => {
   assert.deepEqual(validateProductionConfig({
     NODE_ENV: 'production',
-    FDC_API_KEY: 'configured-private-key',
+    FDC_API_KEY: 'DEMO_KEY',
+    FIREBASE_PROJECT_ID: 'fitai-production',
+    FIREBASE_API_KEY: 'firebase-browser-api-key',
+    FIREBASE_AUTH_DOMAIN: 'fitai-production.firebaseapp.com',
+    FIREBASE_STORAGE_BUCKET: 'fitai-production.firebasestorage.app',
+    FIREBASE_MESSAGING_SENDER_ID: '123456',
+    FIREBASE_APP_ID: '1:123456:web:abcdef'
+  }), []);
+  assert.deepEqual(validateProductionConfig({
+    NODE_ENV: 'production',
     FIREBASE_PROJECT_ID: 'fitai-production',
     FIREBASE_API_KEY: 'firebase-browser-api-key',
     FIREBASE_AUTH_DOMAIN: 'fitai-production.firebaseapp.com',
@@ -57,20 +62,36 @@ test('API routes use a smaller default JSON limit and a dedicated photo limit', 
     'utf8'
   );
   assert.match(routes, /recognize-food[\s\S]+express\.json\(\{ limit: '8mb' \}\)/);
+  assert.doesNotMatch(routes, /visionRateLimit|vision-rate-limit/);
   assert.match(routes, /router\.use\(express\.json\(\{ limit: '256kb' \}\)\)/);
-  assert.match(routes, /nutrition\/search', standardApiRateLimit/);
+  assert.doesNotMatch(routes, /nutrition\/(?:search|barcode|foods)/);
 });
 
-test('example environment does not contain a concrete USDA key', () => {
+test('example environment does not include USDA configuration', () => {
   const example = fs.readFileSync(path.join(__dirname, '../.env.example'), 'utf8');
-  const value = example.match(/^FDC_API_KEY=(.+)$/m)?.[1] || '';
-  assert.equal(value, 'your_data_gov_fooddata_central_key');
+  assert.doesNotMatch(example, /FDC_API_KEY/);
+});
+
+test('browser ONNX runtime and WASM are served from the installed package', async () => {
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  try {
+    const baseUrl = `http://127.0.0.1:${server.address().port}/vendor/onnxruntime-web`;
+    const script = await fetch(`${baseUrl}/ort.min.js`, { method: 'HEAD' });
+    const wasm = await fetch(`${baseUrl}/ort-wasm-simd-threaded.wasm`, { method: 'HEAD' });
+    assert.equal(script.status, 200);
+    assert.equal(wasm.status, 200);
+    assert.match(script.headers.get('content-type'), /javascript/);
+    assert.match(wasm.headers.get('content-type'), /application\/wasm/);
+  } finally {
+    server.close();
+    await once(server, 'close');
+  }
 });
 
 test('production requires Firebase web-app config to match the server project setup', () => {
   const errors = validateProductionConfig({
     NODE_ENV: 'production',
-    FDC_API_KEY: 'configured-private-key',
     FIREBASE_PROJECT_ID: 'fitai-production'
   });
 
@@ -81,7 +102,6 @@ test('production requires Firebase web-app config to match the server project se
 test('production rejects placeholder Firebase web app values', () => {
   const errors = validateProductionConfig({
     NODE_ENV: 'production',
-    FDC_API_KEY: 'configured-private-key',
     FIREBASE_PROJECT_ID: 'fitai-production',
     FIREBASE_API_KEY: 'your_firebase_web_api_key',
     FIREBASE_AUTH_DOMAIN: 'your_firebase_auth_domain',
@@ -96,7 +116,6 @@ test('production rejects placeholder Firebase web app values', () => {
 test('production rejects a placeholder Firebase project ID', () => {
   const errors = validateProductionConfig({
     NODE_ENV: 'production',
-    FDC_API_KEY: 'configured-private-key',
     FIREBASE_PROJECT_ID: 'your_firebase_project_id',
     FIREBASE_API_KEY: 'firebase-browser-api-key',
     FIREBASE_AUTH_DOMAIN: 'fitai-production.firebaseapp.com',

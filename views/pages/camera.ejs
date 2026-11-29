@@ -7,66 +7,82 @@
             <div class="content-max-width">
                 <div class="page-header">
                     <h1>Nhận diện món ăn</h1>
-                    <p class="subtitle">Tra cứu khẩu phần đã cân bằng dữ liệu thành phần thực phẩm USDA FoodData Central.</p>
+                    <p class="subtitle">Gemini nhận diện tên món; dinh dưỡng chỉ hiển thị khi khớp dữ liệu có nguồn.</p>
                 </div>
                 <div class="section-card grid-2-columns camera-workspace">
                     <div class="upload-zone">
-                        <section class="barcode-scanner" aria-labelledby="barcode-scanner-title">
-                            <div class="camera-section-heading">
-                                <span class="camera-step">01</span>
-                                <div><h2 id="barcode-scanner-title">Sản phẩm có mã vạch?</h2><p class="subtitle">Quét bằng camera hoặc nhập UPC/EAN trên bao bì.</p></div>
-                            </div>
-                            <video id="barcode-video" playsinline muted aria-label="Khung hình quét mã vạch"></video>
-                            <div class="camera-action-row">
-                                <button type="button" class="btn btn-secondary" id="start-barcode-scan-btn"><i class="fa-solid fa-barcode" aria-hidden="true"></i> Quét mã</button>
-                                <button type="button" class="btn btn-secondary" id="stop-barcode-scan-btn" hidden>Dừng quét</button>
-                            </div>
-                            <label for="barcode-input">Mã UPC/EAN</label>
-                            <div class="barcode-entry-row">
-                                <input id="barcode-input" type="text" inputmode="numeric" autocomplete="off" pattern="[0-9]*" maxlength="14" placeholder="Ví dụ: 049000050103">
-                                <button type="button" class="btn btn-primary" id="lookup-barcode-btn">Tra mã</button>
-                            </div>
-                            <p id="barcode-status" class="camera-status" role="status" aria-live="polite"></p>
-                            <p class="camera-help-text">Sản phẩm Việt Nam có thể chưa có trong USDA. Nếu không tìm thấy, hãy tra theo tên hoặc đối chiếu nhãn.</p>
-                        </section>
                         <section class="photo-scanner" aria-labelledby="photo-scanner-title">
                             <div class="camera-section-heading">
-                                <span class="camera-step">02</span>
-                                <div><h2 id="photo-scanner-title">Món ăn không có mã vạch?</h2><p class="subtitle">Chụp ảnh hoặc chọn ảnh để AI gợi ý tên món.</p></div>
+                                <span class="camera-step">01</span>
+                                <div><h2 id="photo-scanner-title">Chọn món ăn</h2><p class="subtitle">Chọn ảnh rõ món ăn từ bất kỳ quốc gia nào.</p></div>
                             </div>
                             <input type="file" id="food-upload" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
-                            <input type="file" id="food-camera-capture" accept="image/jpeg,image/png,image/webp" capture="environment" hidden>
                             <div class="camera-action-row photo-action-row">
-                                <button type="button" class="btn btn-primary" id="capture-image-btn"><i class="fa-solid fa-camera" aria-hidden="true"></i> Chụp ảnh</button>
-                                <button type="button" class="btn btn-secondary" id="upload-image-btn"><i class="fa-regular fa-image" aria-hidden="true"></i> Chọn ảnh</button>
+                                <button type="button" class="btn btn-primary" id="upload-image-btn"><i class="fa-regular fa-image" aria-hidden="true"></i> Chọn ảnh</button>
                             </div>
-                            <img id="food-preview" alt="Ảnh xem trước món ăn" hidden>
+                            <div id="food-preview-container" class="food-preview-container" hidden>
+                                <img id="food-preview" alt="Ảnh xem trước món ăn">
+                                <canvas id="yolo-detection-overlay" aria-hidden="true"></canvas>
+                            </div>
+                            <button type="button" class="btn btn-secondary" id="detect-objects-btn" disabled>Đếm và định vị vật thể bằng YOLO</button>
+                            <p id="yolo-status" class="camera-status" role="status" aria-live="polite"></p>
+                            <section id="object-detection-panel" class="object-detection-panel" aria-labelledby="object-detection-title" hidden>
+                                <h3 id="object-detection-title">YOLO đã phát hiện</h3>
+                                <p id="object-detection-summary"></p>
+                                <ul id="object-detection-counts" class="object-detection-counts"></ul>
+                                <p class="camera-help-text">YOLO đếm một số món ăn phổ biến và có thể nhầm lon thành chai vì model COCO không có nhãn lon. Gemini sẽ đếm lại lon, chai, ly và cốc trực tiếp từ ảnh; số lượng do AI đếm vẫn cần bạn kiểm tra.</p>
+                                <label class="object-count-confirmation" for="confirm-object-counts">
+                                    <input id="confirm-object-counts" type="checkbox">
+                                    <span>Tôi đã kiểm tra và chỉnh số lượng YOLO nếu cần.</span>
+                                </label>
+                            </section>
+                            <button type="button" class="btn btn-secondary" id="continue-without-yolo-btn" hidden>Tiếp tục chỉ với Gemini</button>
                             <button type="button" class="btn btn-primary" id="analyze-photo-btn" disabled><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Nhận diện món trong ảnh</button>
                             <p id="vision-status" class="camera-status" role="status" aria-live="polite"></p>
+                            <section id="vision-combined-counts" class="object-detection-panel" aria-labelledby="vision-combined-counts-title" hidden>
+                                <h3 id="vision-combined-counts-title">Số lượng tổng hợp từ YOLO và Gemini</h3>
+                                <p id="vision-combined-counts-summary" role="status" aria-live="polite"></p>
+                                <ul id="vision-combined-count-list" class="object-detection-counts"></ul>
+                                <p class="camera-help-text">YOLO đếm các nhãn thức ăn được hỗ trợ; Gemini đếm lon, chai, ly và cốc từ ảnh. Không cộng nhãn vật chứa YOLO để tránh đếm trùng. Cả hai AI có thể sai — hãy kiểm tra và sửa số lượng.</p>
+                            </section>
                             <a id="vision-signin-link" href="/profile" hidden>Đăng nhập để dùng tính năng nhận diện ảnh</a>
                             <label for="vision-food-candidates" id="vision-candidates-label" hidden>Chọn gợi ý phù hợp nhất</label>
                             <select id="vision-food-candidates" hidden></select>
                             <p id="vision-confidence" class="vision-confidence" role="status" hidden></p>
-                            <button type="button" class="btn btn-secondary" id="confirm-food-candidate-btn" hidden>Xác nhận gợi ý này</button>
-                            <p class="camera-help-text">AI chỉ gợi ý món nhìn thấy, không đo được khối lượng, dầu, nước sốt hoặc nguyên liệu bị che. Ảnh chỉ được gửi đi khi bạn bấm nhận diện.</p>
-                        </section>
-                        <section class="food-search" aria-labelledby="food-search-title">
-                            <div class="camera-section-heading">
-                                <span class="camera-step">03</span>
-                                <div><h2 id="food-search-title">Kiểm tra dinh dưỡng</h2><p class="subtitle">Chọn đúng món và nhập khẩu phần đã cân để tra USDA.</p></div>
-                            </div>
-                            <label for="food-search-query">Tên món ăn</label>
-                            <input id="food-search-query" type="search" inputmode="search" placeholder="Ví dụ: fried chicken" maxlength="100">
+                            <button type="button" class="btn btn-secondary" id="confirm-food-candidate-btn" hidden>Chọn gợi ý và xem dinh dưỡng</button>
+                            <p class="camera-help-text">Nút này chọn tên món đang được chọn. Nếu có bản ghi dinh dưỡng có nguồn, bạn có thể xem và kiểm tra trước khi thêm vào nhật ký; nút không tự lưu món.</p>
                             <div class="serving-search-row">
-                                <div><label for="food-serving-grams">Khẩu phần (gram)</label><input id="food-serving-grams" type="number" min="1" max="2000" value="100"></div>
-                                <button type="button" class="btn btn-primary" id="recognize-food-btn">Tra cứu USDA</button>
+                                <div><label for="food-serving-grams">Khẩu phần mỗi đơn vị</label><div class="serving-input-group"><input id="food-serving-grams" type="number" min="1" max="2000" step="1" value="100" required><select id="food-serving-unit" aria-label="Đơn vị khẩu phần"><option value="g">gram (g)</option><option value="ml">mililit (ml)</option></select></div></div>
+                            </div>
+                            <div id="food-serving-count-field" hidden>
+                                <label for="food-serving-count">Số khẩu phần</label>
+                                <input id="food-serving-count" type="number" min="1" max="100" step="1" value="1" aria-describedby="food-serving-count-help">
+                                <p id="food-serving-count-help" class="camera-help-text">Nhập lượng cho mỗi đơn vị ở trên. Số lượng chỉ tự điền khi nhãn vật thể khớp chính xác tên món; các nhãn lon/chai không xác định sản phẩm nên mặc định là 1.</p>
                             </div>
                             <p id="food-search-status" class="camera-status" role="status" aria-live="polite"></p>
-                            <p class="camera-help-text">Giá trị dinh dưỡng là ước tính từ USDA. Hãy kiểm tra tên, khẩu phần và nhãn sản phẩm khi có.</p>
+                            <section id="manual-food-nutrition" class="manual-food-nutrition object-detection-panel" aria-labelledby="manual-food-nutrition-title" hidden>
+                                <h3 id="manual-food-nutrition-title">Không tìm thấy bản ghi? Nhập dinh dưỡng thủ công</h3>
+                                <p id="manual-food-nutrition-help" class="camera-help-text">Nhập số liệu từ nhãn, công thức hoặc nguồn bạn tin cậy cho đúng khẩu phần ở trên. Đây là dữ liệu do bạn nhập, chưa được FitAI kiểm chứng; không nhập số đoán nếu bạn không biết.</p>
+                                <a id="manual-food-search-online" href="https://www.google.com/search?q=nutrition+facts" target="_blank" rel="noopener noreferrer">Tra cứu thông tin dinh dưỡng trên web</a>
+                                <div class="manual-nutrition-grid">
+                                    <div id="manual-food-calories-field"><label for="manual-food-calories">Năng lượng (kcal) *</label>
+                                    <input id="manual-food-calories" type="number" min="0" max="20000" step="1" required></div>
+                                    <div id="manual-food-protein-field"><label for="manual-food-protein">Chất đạm (g)</label>
+                                    <input id="manual-food-protein" type="number" min="0" max="2000" step="0.1"></div>
+                                    <div id="manual-food-carbs-field"><label for="manual-food-carbs">Tinh bột (g)</label>
+                                    <input id="manual-food-carbs" type="number" min="0" max="2000" step="0.1"></div>
+                                    <div id="manual-food-fat-field"><label for="manual-food-fat">Chất béo (g)</label>
+                                    <input id="manual-food-fat" type="number" min="0" max="2000" step="0.1"></div>
+                                    <div id="manual-food-fiber-field"><label for="manual-food-fiber">Chất xơ (g)</label>
+                                    <input id="manual-food-fiber" type="number" min="0" max="1000" step="0.1"></div>
+                                </div>
+                                <button type="button" class="btn btn-secondary" id="preview-manual-food-nutrition">Xem lại số liệu đã nhập</button>
+                            </section>
+                            <p class="camera-help-text">Chọn đơn vị đúng với khẩu phần. Dữ liệu theo ml chỉ được dùng khi nguồn có ghi rõ theo ml hoặc theo khẩu phần ml; ứng dụng không tự đổi ml sang gram. Ảnh chỉ được gửi đi khi bạn bấm nhận diện.</p>
                         </section>
                     </div>
                     <div class="food-analysis" id="analysis-result" style="display:none; text-align:center; flex-direction:column; justify-content:center;">
-                        <h4 style="color:#2ecc71;"><i class="fa-solid fa-database"></i> Kết quả dinh dưỡng</h4>
+                        <h4 id="analysis-title" style="color:#2ecc71;"><i class="fa-solid fa-database" aria-hidden="true"></i> Dữ liệu dinh dưỡng có nguồn</h4>
                         <div class="food-name" style="font-size: 22px; font-weight: bold; margin: 12px 0;" id="analysis-food-name">...</div>
                         <div class="nutrition-grid" style="display:flex; justify-content:center; gap:12px; flex-wrap:wrap; margin-bottom:12px;">
                             <div class="calorie-tag" style="background: rgba(46,204,113,0.15); color:#2ecc71; padding:6px 20px; border-radius:20px; font-weight:bold;">Năng lượng: <span id="analysis-calories">-- kcal</span></div>
@@ -75,19 +91,12 @@
                             <div class="calorie-tag" style="background: rgba(46,204,113,0.1); color:#2ecc71; padding:6px 20px; border-radius:20px; font-weight:bold;">Chất béo: <span id="analysis-fat">-- g</span></div>
                             <div class="calorie-tag" style="background: rgba(46,204,113,0.1); color:#2ecc71; padding:6px 20px; border-radius:20px; font-weight:bold;">Chất xơ: <span id="analysis-fiber">-- g</span></div>
                         </div>
-                        <p id="analysis-data-quality" class="data-quality-warning" role="status" hidden></p>
-                        <div id="label-fiber-confirmation" class="data-quality-warning" hidden style="text-align:left; margin-top:10px;">
-                            <label for="confirm-label-fiber-zero" style="display:flex; align-items:flex-start; gap:8px; cursor:pointer;">
-                                <input id="confirm-label-fiber-zero" type="checkbox" style="margin-top:3px;">
-                                <span>Tôi đã kiểm tra nhãn sản phẩm và xác nhận chất xơ là 0 g.</span>
-                            </label>
-                            <p class="subtitle" style="margin-top:6px;">Chỉ xác nhận khi nhãn thật sự ghi 0 g hoặc “not a significant source of dietary fiber”.</p>
-                        </div>
-                        <label for="food-result-select" style="font-weight:600;">Chọn kết quả gần đúng nhất</label>
-                        <select id="food-result-select" style="width:100%; margin-top:8px;"></select>
-                        <label for="food-portion-select" id="food-portion-label" hidden style="margin-top:12px; font-weight:600;">Chọn khẩu phần USDA</label>
-                        <select id="food-portion-select" hidden style="width:100%; margin-top:8px;"></select>
+                        <p id="analysis-data-quality" class="data-quality-warning" role="status">Các giá trị lấy từ bản ghi nguồn đã chọn và được quy đổi theo khẩu phần; chúng có thể không khớp chính xác với công thức hoặc biến thể sản phẩm thực tế.</p>
                         <p id="analysis-source" class="subtitle" style="margin-top:10px;"></p>
+                        <label class="data-quality-warning" for="confirm-nutrition-estimate" style="display:flex; align-items:flex-start; gap:8px; text-align:left; margin-top:10px; cursor:pointer;">
+                            <input id="confirm-nutrition-estimate" type="checkbox" style="margin-top:3px;">
+                            <span id="confirm-nutrition-label">Tôi đã kiểm tra đúng món/sản phẩm, nguồn dữ liệu và khẩu phần.</span>
+                        </label>
                         <button class="btn btn-primary" id="add-food-btn" style="margin-top: 20px; width:100%;" disabled>+ Thêm vào nhật ký</button>
                     </div>
                 </div>
@@ -95,6 +104,6 @@
         </main>
         <%- include('../partials/bottom-nav', { activePage: 'camera' }) %>
     </div>
-    <%- include('../partials/app-scripts', { extraScripts: ['image-utils.js'] }) %>
+    <%- include('../partials/app-scripts', { extraScripts: ['image-utils.js', 'yolo-detection.js', 'food-quantity-utils.js'] }) %>
 </body>
 </html>

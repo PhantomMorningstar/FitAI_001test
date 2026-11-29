@@ -44,7 +44,8 @@ test('page-specific scripts remain attached to their pages', async () => {
   const profile = await render('profile.ejs');
   assert.match(diary, /food-entry-utils\.js/);
   assert.match(camera, /image-utils\.js/);
-  assert.match(camera, /id="analysis-data-quality"[^>]*hidden/);
+  assert.match(camera, /yolo-detection\.js/);
+  assert.match(camera, /id="analysis-data-quality"[^>]*>Các giá trị lấy từ bản ghi nguồn/);
   assert.match(roadmap, /weight-utils\.js[\s\S]*roadmap-utils\.js/);
   assert.match(profile, /activity-utils\.js[\s\S]*wellness-utils\.js[\s\S]*reminder-utils\.js[\s\S]*weight-utils\.js/);
   assert.match(profile, /TDEE tham khảo từ vận động/);

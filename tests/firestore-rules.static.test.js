@@ -24,7 +24,7 @@ test('profile rules bind document ID and ownerId to authenticated UID', () => {
   assert.match(rules, /function validReminders\(data\)/);
 });
 
-test('food diary rules validate ownership, nutrients, portion, and allowed fields', () => {
+test('food diary rules validate ownership, partial nutrients, portion units, and allowed fields', () => {
   assert.match(rules, /match \/foodDiaries\/\{entryId\}/);
   assert.match(rules, /function validFoodDiaryEntry\(\)/);
   assert.match(rules, /data\.keys\(\)\.hasOnly/);
@@ -32,6 +32,9 @@ test('food diary rules validate ownership, nutrients, portion, and allowed field
   assert.match(rules, /validNutrient\(data\.protein, 2000\)/);
   assert.match(rules, /data\.servingGrams >= 1/);
   assert.match(rules, /data\.servingGrams <= 2000/);
+  assert.match(rules, /data\.servingMl >= 1/);
+  assert.match(rules, /data\.servingMl <= 2000/);
+  assert.match(rules, /value == null/);
   assert.match(rules, /data\.timestamp is timestamp/);
 });
 

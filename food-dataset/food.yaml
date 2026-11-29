@@ -1,0 +1,11 @@
+path: .
+train: images/train
+val: images/val
+test: images/test
+
+names:
+  0: burger
+  1: pizza
+  2: fried_chicken
+  3: salad
+  4: rice_chicken

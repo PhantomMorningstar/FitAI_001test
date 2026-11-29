@@ -1,4 +1,5 @@
 const express = require('express');
+const path = require('path');
 const config = require('./config');
 const pageRoutes = require('./routes/page.routes');
 const apiRoutes = require('./routes/api.routes');
@@ -18,6 +19,14 @@ app.use((req, res, next) => {
 });
 app.use(productionSecurity);
 app.use(express.urlencoded({ extended: false }));
+app.use(
+  '/vendor/onnxruntime-web',
+  express.static(path.join(config.rootDir, 'node_modules', 'onnxruntime-web', 'dist'), {
+    fallthrough: false,
+    index: false,
+    maxAge: '1d'
+  })
+);
 app.use(express.static(config.publicDir));
 
 app.get('/healthz', (req, res) => res.json({

@@ -11,3 +11,12 @@ firestore-debug.log
 ui-debug.log
 playwright-report/
 test-results/
+.venv/
+__pycache__/
+*.py[cod]
+food-dataset/runs/
+food-dataset/*.pt
+
+.idea/
+android/.idea/
+

@@ -59,6 +59,7 @@ test('translation preserves surrounding whitespace and unknown values', () => {
 
 test('English source strings are localized back to Vietnamese', () => {
   assert.equal(translateText('Edit', 'vi'), 'Sửa');
+  assert.equal(translateText('Fried chicken', 'vi'), 'Gà rán');
   assert.equal(
     translateText('No food items were logged for this date.', 'vi'),
     'Không có món ăn nào được ghi cho ngày này.'
@@ -75,11 +76,7 @@ test('English source strings are localized back to Vietnamese', () => {
 test('runtime validation and API errors are localized in both languages', () => {
   const examples = [
     ['Food name must contain between 2 and 100 characters.', 'Tên món phải có từ 2 đến 100 ký tự.'],
-    ['Serving weight must be between 1 and 2000 grams.', 'Khối lượng khẩu phần phải từ 1 đến 2.000 gram.'],
-    ['Barcode must contain 8, 12, 13, or 14 digits.', 'Mã vạch phải có 8, 12, 13 hoặc 14 chữ số.'],
-    ['USDA is temporarily rate limiting barcode searches. Please try again later.', 'USDA đang tạm giới hạn tra cứu mã vạch. Vui lòng thử lại sau.'],
-    ['The branded-food database is temporarily unavailable. Enter the product name instead.', 'Cơ sở dữ liệu thực phẩm thương hiệu hiện tạm thời không khả dụng. Hãy nhập tên sản phẩm.'],
-    ['Unable to search this barcode. Enter the product name instead.', 'Không thể tra cứu mã vạch này. Hãy nhập tên sản phẩm.'],
+    ['The serving must be between 1 and 2,000 grams.', 'Khẩu phần phải nằm trong khoảng 1–2.000 gram.'],
     ['A meal image is required.', 'Vui lòng chọn ảnh món ăn.'],
     ['Use a JPEG, PNG, WebP, or GIF image.', 'Hãy dùng ảnh JPEG, PNG, WebP hoặc GIF.'],
     ['The image must be 5 MB or smaller.', 'Ảnh phải có dung lượng không quá 5 MB.'],
@@ -187,7 +184,7 @@ test('runtime authentication, activity, camera, and roadmap messages translate',
     ['Đã đăng nhập: user@example.com — email chưa xác minh', 'Signed in: user@example.com — email not verified'],
     ['Mức vận động quan sát phù hợp với hồ sơ. Tiến độ vận động tuần: 120/150 phút.', 'Observed activity matches the profile. Weekly activity progress: 120/150 minutes.'],
     ['Độ tin cậy của gợi ý: 82%.', 'Suggestion confidence: 82%.'],
-    ['Tìm thấy 8 kết quả USDA. Hãy chọn bản ghi và khẩu phần gần đúng nhất.', 'Found 8 USDA results. Choose the closest record and portion.'],
+    ['Dữ liệu dinh dưỡng có nguồn', 'Sourced nutrition data'],
     ['Giai đoạn 2: Xây dựng dữ liệu nền đáng tin cậy', 'Phase 2: Build a reliable baseline'],
     ['Email chưa xác minh: user@example.com', 'Unverified email: user@example.com']
   ];
@@ -225,7 +222,7 @@ test('profile-based meal suggestions translate their labels and dynamic targets'
     'Meal budget: 25% · about 410 kcal · 26 g protein'
   );
   assert.match(
-    translateText('Ý tưởng món — chưa tính khẩu phần và dinh dưỡng chính xác. Hãy cân và tra cứu USDA.', 'en'),
+    translateText('Ý tưởng món — chưa tính khẩu phần và dinh dưỡng chính xác. Hãy cân phần ăn thực tế và xem lại các ước tính trước khi ghi.', 'en'),
     /portion size and nutrition have not been calculated/
   );
 });
@@ -258,23 +255,25 @@ test('activity TDEE is described as a reference that does not change the plan', 
   assert.match(note, /does not automatically change/);
 });
 
-test('missing USDA nutrients are explained without translating them as zero', () => {
+test('nutrition source labels and serving units are translated', () => {
   assert.equal(translateText('Không có dữ liệu', 'en'), 'No data');
   assert.equal(
-    translateText('Không thể lưu bản ghi này vì USDA thiếu: năng lượng, chất xơ. Hãy chọn bản ghi khác có đủ dữ liệu.', 'en'),
-    'This record cannot be saved because USDA is missing: calories, fiber. Choose another record with complete data.'
+    translateText('Tôi đã kiểm tra đúng món/sản phẩm, nguồn dữ liệu và khẩu phần.', 'en'),
+    'I checked the food/product, data source, and serving.'
+  );
+  assert.equal(translateText('Khẩu phần ước tính (gram)', 'en'), 'Estimated serving (grams)');
+  assert.equal(translateText('Dữ liệu dinh dưỡng có nguồn', 'en'), 'Sourced nutrition data');
+  assert.match(
+    translateText('Các giá trị lấy từ bản ghi nguồn đã chọn và được quy đổi theo khẩu phần; chúng có thể không khớp chính xác với công thức hoặc biến thể sản phẩm thực tế.', 'en'),
+    /selected source record/
   );
 });
 
-test('dynamic nutrition labels and label-confirmed fiber are translated', () => {
+test('nutrition labels are translated', () => {
   assert.equal(translateText('Chất đạm:', 'en'), 'Protein:');
   assert.equal(translateText('Tinh bột:', 'en'), 'Carbs:');
   assert.equal(translateText('Chất béo:', 'en'), 'Fat:');
   assert.equal(translateText('Chất xơ:', 'en'), 'Fiber:');
-  assert.equal(
-    translateText('Chất xơ 0 g do người dùng xác nhận từ nhãn sản phẩm.', 'en'),
-    'Fiber 0 g was confirmed by the user from the product label.'
-  );
 });
 
 test('Firebase-protected AI errors are available in both languages', () => {

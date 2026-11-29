@@ -226,9 +226,10 @@ service cloud.firestore {
 
     match /foodDiaries/{entryId} {
       function validNutrient(value, maximum) {
-        return value is number
-          && value >= 0
-          && value <= maximum;
+        return value == null
+          || (value is number
+            && value >= 0
+            && value <= maximum);
       }
 
       function validFoodDiaryEntry() {
@@ -242,6 +243,7 @@ service cloud.firestore {
             'fat',
             'fiber',
             'servingGrams',
+            'servingMl',
             'nutritionSource',
             'fdcId',
             'dataType',
@@ -258,7 +260,6 @@ service cloud.firestore {
             'carbs',
             'fat',
             'fiber',
-            'servingGrams',
             'nutritionSource',
             'timestamp'
           ])
@@ -271,9 +272,17 @@ service cloud.firestore {
           && validNutrient(data.carbs, 2000)
           && validNutrient(data.fat, 2000)
           && validNutrient(data.fiber, 1000)
-          && data.servingGrams is number
-          && data.servingGrams >= 1
-          && data.servingGrams <= 2000
+          && data.calories is number
+          && ((data.keys().hasAny(['servingGrams'])
+              && data.servingGrams is number
+              && data.servingGrams >= 1
+              && data.servingGrams <= 2000
+              && !data.keys().hasAny(['servingMl']))
+            || (data.keys().hasAny(['servingMl'])
+              && data.servingMl is number
+              && data.servingMl >= 1
+              && data.servingMl <= 2000
+              && !data.keys().hasAny(['servingGrams'])))
           && data.nutritionSource is string
           && data.nutritionSource.size() >= 2
           && data.nutritionSource.size() <= 100

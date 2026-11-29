@@ -213,6 +213,13 @@ function translateUI(value) {
     return window.FitAII18n?.translateText(value, getCurrentLanguage()) || value;
 }
 
+function getVietnameseFoodName(candidate) {
+    const displayName = candidate.displayName || candidate.name;
+    const translatedDisplayName = window.FitAII18n?.translateText(displayName, 'vi') || displayName;
+    if (translatedDisplayName !== displayName) return translatedDisplayName;
+    return window.FitAII18n?.translateText(candidate.name, 'vi') || candidate.name;
+}
+
 function updateOnboardingSelectLabels() {
     const selectLabels = {
         'work-activity': {
@@ -571,7 +578,7 @@ function renderMealSuggestions(suggestions) {
         }
         const verificationNote = document.createElement('p');
         verificationNote.className = 'meal-suggestion-verification';
-        verificationNote.textContent = 'Ý tưởng món — chưa tính khẩu phần và dinh dưỡng chính xác. Hãy cân và tra cứu USDA.';
+        verificationNote.textContent = 'Ý tưởng món — chưa tính khẩu phần và dinh dưỡng chính xác. Hãy cân phần ăn thực tế và xem lại các ước tính trước khi ghi.';
         card.append(heading, targetLine, options, verificationNote);
         list.appendChild(card);
     });
@@ -850,7 +857,9 @@ function createFoodDiaryItemElement(item) {
     const li = document.createElement('li');
     const loggedAt = FitAIDateUtils.timestampToDate(item.timestamp);
     const timeLabel = loggedAt ? loggedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
-    const servingGrams = Number(item.servingGrams || 100);
+    const servingAmount = Number(item.servingMl ?? item.servingGrams ?? 100);
+    const servingUnit = item.servingMl != null ? 'ml' : 'g';
+    const formatNutrient = (value) => value == null ? translateUI('Không có dữ liệu') : `${value}g`;
     li.className = 'food-item diary-food-item';
 
     const summary = document.createElement('div');
@@ -859,11 +868,11 @@ function createFoodDiaryItemElement(item) {
     const name = document.createElement('strong');
     name.textContent = item.foodName || 'Món ăn';
     const meta = document.createElement('small');
-    meta.textContent = `${servingGrams} g${timeLabel ? ` • ${timeLabel}` : ''}`;
+    meta.textContent = `${servingAmount} ${servingUnit}${timeLabel ? ` • ${timeLabel}` : ''}`;
     identity.append(name, meta);
     const badge = document.createElement('span');
     badge.className = 'badge';
-    badge.textContent = `${item.calories || 0} kcal • P: ${item.protein || 0}g • C: ${item.carbs || 0}g • F: ${item.fat || 0}g • Xơ: ${item.fiber || 0}g`;
+    badge.textContent = `${item.calories ?? '—'} kcal • P: ${formatNutrient(item.protein)} • C: ${formatNutrient(item.carbs)} • F: ${formatNutrient(item.fat)} • Xơ: ${formatNutrient(item.fiber)}`;
 
     const actions = document.createElement('div');
     actions.className = 'diary-food-actions';
@@ -883,14 +892,14 @@ function createFoodDiaryItemElement(item) {
     editForm.hidden = true;
     editForm.innerHTML = `
         <label>Tên món ăn<input name="foodName" type="text" minlength="2" maxlength="120" required></label>
-        <label>Khẩu phần (gram)<input name="servingGrams" type="number" min="1" max="2000" step="0.1" required></label>
+        <label>Khẩu phần (${servingUnit})<input name="servingAmount" type="number" min="1" max="2000" step="0.1" required></label>
         <div class="diary-edit-actions">
             <button type="submit" class="btn btn-primary">Lưu thay đổi</button>
             <button type="button" class="btn btn-secondary diary-edit-cancel">Hủy</button>
         </div>
         <p class="field-error diary-entry-error" aria-live="polite"></p>`;
     editForm.elements.foodName.value = item.foodName || '';
-    editForm.elements.servingGrams.value = servingGrams;
+    editForm.elements.servingAmount.value = servingAmount;
 
     editButton.addEventListener('click', () => {
         editForm.hidden = false;
@@ -908,7 +917,11 @@ function createFoodDiaryItemElement(item) {
         const submitButton = editForm.querySelector('[type="submit"]');
         try {
             if (foodName.length < 2) throw new Error('Tên món phải có ít nhất 2 ký tự.');
-            const nutrients = FitAIFoodEntryUtils.scaleFoodEntry(item, editForm.elements.servingGrams.value);
+            const nutrients = FitAIFoodEntryUtils.scaleFoodEntry(
+                item,
+                editForm.elements.servingAmount.value,
+                servingUnit
+            );
             submitButton.disabled = true;
             errorOutput.textContent = '';
             await updateFoodDiaryEntry(item.id, { foodName, ...nutrients });
@@ -986,10 +999,13 @@ async function loadDiaryFromFirebase(dateKey = selectedDiaryDateKey) {
                 - (FitAIDateUtils.timestampToDate(a.timestamp)?.getTime() || 0));
         currentDiaryItemCount = items.length;
         consumedCalories = items.reduce((sum, item) => sum + Number(item.calories || 0), 0);
-        consumedProtein = items.reduce((sum, item) => sum + Number(item.protein || 0), 0);
-        consumedCarbs = items.reduce((sum, item) => sum + Number(item.carbs || 0), 0);
-        consumedFat = items.reduce((sum, item) => sum + Number(item.fat || 0), 0);
-        consumedFiber = items.reduce((sum, item) => sum + Number(item.fiber || 0), 0);
+        const totalNutrient = (name) => items.some((item) => item[name] == null)
+            ? null
+            : items.reduce((sum, item) => sum + Number(item[name]), 0);
+        consumedProtein = totalNutrient('protein');
+        consumedCarbs = totalNutrient('carbs');
+        consumedFat = totalNutrient('fat');
+        consumedFiber = totalNutrient('fiber');
         updateCalorieUI();
         updateDiarySummary();
         const completionSnapshot = await completionSnapshotPromise;
@@ -1019,10 +1035,10 @@ async function loadDiaryFromFirebase(dateKey = selectedDiaryDateKey) {
 function updateDiarySummary() {
     const values = {
         'diary-total-calories': Math.round(consumedCalories),
-        'diary-total-protein': `${consumedProtein.toFixed(1)} g`,
-        'diary-total-carbs': `${consumedCarbs.toFixed(1)} g`,
-        'diary-total-fat': `${consumedFat.toFixed(1)} g`,
-        'diary-total-fiber': `${consumedFiber.toFixed(1)} g`
+        'diary-total-protein': consumedProtein == null ? translateUI('Không đủ dữ liệu') : `${consumedProtein.toFixed(1)} g`,
+        'diary-total-carbs': consumedCarbs == null ? translateUI('Không đủ dữ liệu') : `${consumedCarbs.toFixed(1)} g`,
+        'diary-total-fat': consumedFat == null ? translateUI('Không đủ dữ liệu') : `${consumedFat.toFixed(1)} g`,
+        'diary-total-fiber': consumedFiber == null ? translateUI('Không đủ dữ liệu') : `${consumedFiber.toFixed(1)} g`
     };
     Object.entries(values).forEach(([id, value]) => {
         const element = document.getElementById(id);
@@ -1618,7 +1634,7 @@ function updateCalorieUI() {
     const labels = { protein: macroP, carbs: macroC, fats: macroF, fiber: macroFiber };
 
     Object.entries(macroValues).forEach(([name, values]) => {
-        const consumed = Number.isFinite(values.consumed) ? values.consumed.toFixed(0) : '0';
+        const consumed = Number.isFinite(values.consumed) ? values.consumed.toFixed(0) : '—';
         const hasTarget = Number.isFinite(values.target) && values.target > 0;
         if (labels[name]) labels[name].innerText = `${consumed}/${hasTarget ? values.target : '--'}g`;
         const bar = document.querySelector(`.macro-progress-fill.${name}`);
@@ -1852,10 +1868,16 @@ document.addEventListener("DOMContentLoaded", () => {
     // Food image recognition controls
     const foodUploadInput = getEl('food-upload');
     const uploadImageBtn = getEl('upload-image-btn');
-    const captureImageBtn = getEl('capture-image-btn');
-    const foodCameraCaptureInput = getEl('food-camera-capture');
-    const recognizeFoodBtn = getEl('recognize-food-btn');
     const foodPreview = getEl('food-preview');
+    const foodPreviewContainer = getEl('food-preview-container');
+    const yoloDetectionOverlay = getEl('yolo-detection-overlay');
+    const detectObjectsBtn = getEl('detect-objects-btn');
+    const yoloStatus = getEl('yolo-status');
+    const objectDetectionPanel = getEl('object-detection-panel');
+    const objectDetectionSummary = getEl('object-detection-summary');
+    const objectDetectionCounts = getEl('object-detection-counts');
+    const confirmObjectCounts = getEl('confirm-object-counts');
+    const continueWithoutYoloBtn = getEl('continue-without-yolo-btn');
     const analysisResult = getEl('analysis-result');
     const cameraWorkspace = analysisResult?.closest('.camera-workspace');
     const analysisFoodName = getEl('analysis-food-name');
@@ -1865,42 +1887,66 @@ document.addEventListener("DOMContentLoaded", () => {
     const analysisFat = getEl('analysis-fat');
     const analysisFiber = getEl('analysis-fiber');
     const analysisDataQuality = getEl('analysis-data-quality');
-    const labelFiberConfirmation = getEl('label-fiber-confirmation');
-    const confirmLabelFiberZero = getEl('confirm-label-fiber-zero');
     const addFoodBtn = getEl('add-food-btn');
-    const foodSearchQuery = getEl('food-search-query');
     const foodServingGrams = getEl('food-serving-grams');
     const foodSearchStatus = getEl('food-search-status');
-    const foodResultSelect = getEl('food-result-select');
-    const foodPortionSelect = getEl('food-portion-select');
-    const foodPortionLabel = getEl('food-portion-label');
     const analysisSource = getEl('analysis-source');
     const analyzePhotoBtn = getEl('analyze-photo-btn');
     const visionStatus = getEl('vision-status');
+    const visionCombinedCounts = getEl('vision-combined-counts');
+    const visionCombinedCountSummary = getEl('vision-combined-counts-summary');
+    const visionCombinedCountList = getEl('vision-combined-count-list');
     const visionSigninLink = getEl('vision-signin-link');
     const visionFoodCandidates = getEl('vision-food-candidates');
     const visionCandidatesLabel = getEl('vision-candidates-label');
     const visionConfidence = getEl('vision-confidence');
     const confirmFoodCandidateBtn = getEl('confirm-food-candidate-btn');
-    const barcodeVideo = getEl('barcode-video');
-    const barcodeInput = getEl('barcode-input');
-    const barcodeStatus = getEl('barcode-status');
-    const startBarcodeScanBtn = getEl('start-barcode-scan-btn');
-    const stopBarcodeScanBtn = getEl('stop-barcode-scan-btn');
-    const lookupBarcodeBtn = getEl('lookup-barcode-btn');
-    let foodSearchResults = [];
+    const confirmNutritionEstimate = getEl('confirm-nutrition-estimate');
+    const confirmNutritionLabel = getEl('confirm-nutrition-label');
+    const analysisTitle = getEl('analysis-title');
+    const manualFoodNutrition = getEl('manual-food-nutrition');
+    const manualFoodNutritionInputs = ['calories', 'protein', 'carbs', 'fat', 'fiber']
+        .map((nutrient) => getEl(`manual-food-${nutrient}`));
+    const manualFoodNutritionFields = ['calories', 'protein', 'carbs', 'fat', 'fiber']
+        .map((nutrient) => getEl(`manual-food-${nutrient}-field`));
+    const manualFoodNutritionHelp = getEl('manual-food-nutrition-help');
+    const manualFoodSearchOnline = getEl('manual-food-search-online');
+    const previewManualFoodNutrition = getEl('preview-manual-food-nutrition');
+    const foodServingCountField = getEl('food-serving-count-field');
+    const foodServingCount = getEl('food-serving-count');
+    const manualNutritionSource = 'Người dùng nhập (chưa xác minh)';
+    let recognizedFoodCandidates = [];
+    let selectedNutritionCandidate = null;
+    let selectedRecognizedFood = null;
+    let quantityManuallyEdited = false;
+    let candidateNameConfirmed = false;
     let selectedFoodImageDataUrl = '';
     let imageSelectionGeneration = 0;
     let visionRequestController = null;
-    let foodLookupGeneration = 0;
-    let labelFiberBaseAnalysis = null;
-    let barcodeStream = null;
-    let barcodeScanFrame = null;
-    let barcodeDetector = null;
-    let lastBarcodeScanAt = 0;
+    let yoloDetectionState = 'pending';
 
     function resetFoodAnalysis() {
         latestFoodAnalysis = null;
+        recognizedFoodCandidates = [];
+        selectedNutritionCandidate = null;
+        selectedRecognizedFood = null;
+        quantityManuallyEdited = false;
+        candidateNameConfirmed = false;
+        if (foodServingCountField) foodServingCountField.hidden = true;
+        if (foodServingCount) foodServingCount.value = '1';
+        if (manualFoodNutrition) manualFoodNutrition.hidden = true;
+        manualFoodNutritionInputs.forEach((input) => {
+            if (input) {
+                input.value = '';
+                input.required = input.id === 'manual-food-calories';
+            }
+        });
+        manualFoodNutritionFields.forEach((field) => {
+            if (field) field.hidden = false;
+        });
+        if (visionCombinedCounts) visionCombinedCounts.hidden = true;
+        if (visionCombinedCountSummary) visionCombinedCountSummary.textContent = '';
+        if (visionCombinedCountList) visionCombinedCountList.replaceChildren();
         if (analysisFoodName) analysisFoodName.innerText = '...';
         if (analysisCalories) analysisCalories.innerText = '-- kcal';
         if (analysisProtein) analysisProtein.innerText = '-- g';
@@ -1908,22 +1954,203 @@ document.addEventListener("DOMContentLoaded", () => {
         if (analysisFat) analysisFat.innerText = '-- g';
         if (analysisFiber) analysisFiber.innerText = '-- g';
         if (analysisDataQuality) {
-            analysisDataQuality.hidden = true;
-            analysisDataQuality.textContent = '';
+            analysisDataQuality.hidden = false;
+            analysisDataQuality.textContent = 'Chỉ hiển thị dinh dưỡng khi tìm được bản ghi nguồn đầy đủ.';
         }
-        labelFiberBaseAnalysis = null;
-        if (confirmLabelFiberZero) confirmLabelFiberZero.checked = false;
-        if (labelFiberConfirmation) labelFiberConfirmation.hidden = true;
-        if (addFoodBtn) addFoodBtn.disabled = true;
-        if (recognizeFoodBtn) recognizeFoodBtn.disabled = (foodSearchQuery?.value.trim().length || 0) < 2;
-        if (analysisResult) analysisResult.style.display = 'none';
-        cameraWorkspace?.classList.remove('has-analysis');
-        if (foodPortionSelect) foodPortionSelect.hidden = true;
-        if (foodPortionLabel) foodPortionLabel.hidden = true;
-        if (visionFoodCandidates) visionFoodCandidates.hidden = true;
+        if (visionFoodCandidates) {
+            visionFoodCandidates.replaceChildren();
+            visionFoodCandidates.hidden = true;
+        }
         if (visionCandidatesLabel) visionCandidatesLabel.hidden = true;
         if (visionConfidence) visionConfidence.hidden = true;
         if (confirmFoodCandidateBtn) confirmFoodCandidateBtn.hidden = true;
+        if (confirmFoodCandidateBtn) {
+            confirmFoodCandidateBtn.disabled = false;
+            confirmFoodCandidateBtn.textContent = translateUI('Chọn gợi ý và xem dinh dưỡng');
+        }
+        if (analysisTitle) analysisTitle.textContent = translateUI('Dữ liệu dinh dưỡng có nguồn');
+        if (confirmNutritionLabel) {
+            confirmNutritionLabel.textContent = translateUI('Tôi đã kiểm tra đúng món/sản phẩm, nguồn dữ liệu và khẩu phần.');
+        }
+        if (confirmNutritionEstimate) confirmNutritionEstimate.checked = false;
+        if (addFoodBtn) addFoodBtn.disabled = true;
+        if (analysisResult) analysisResult.style.display = 'none';
+        cameraWorkspace?.classList.remove('has-analysis');
+    }
+
+    function updateAnalyzeAvailability() {
+        if (!analyzePhotoBtn) return;
+        const countsValid = readReviewedObjectCounts().every(({ count }) =>
+            Number.isInteger(count) && count >= 0 && count <= 100);
+        const detectionReviewed = yoloDetectionState === 'skipped'
+            || (yoloDetectionState === 'ready' && confirmObjectCounts?.checked && countsValid);
+        analyzePhotoBtn.disabled = !selectedFoodImageDataUrl || !detectionReviewed;
+    }
+
+    function readReviewedObjectCounts() {
+        if (!objectDetectionCounts) return [];
+        return [...objectDetectionCounts.querySelectorAll('input[data-yolo-class]')].map((input) => ({
+            label: input.dataset.yoloClass,
+            count: input.value.trim() ? Number(input.value) : NaN
+        }));
+    }
+
+    function readCombinedObjectCounts() {
+        if (!visionCombinedCountList) return [];
+        return [...visionCombinedCountList.querySelectorAll('input[data-combined-count]')].map((input) => ({
+            label: input.dataset.combinedCount,
+            count: Number(input.value)
+        }));
+    }
+
+    function updateManualFoodNutritionForm(candidate, isSupplement = false) {
+        const nutrients = ['calories', 'protein', 'carbs', 'fat', 'fiber'];
+        const missing = isSupplement
+            ? nutrients.filter((nutrient) => candidate[nutrient] == null)
+            : nutrients;
+        manualFoodNutritionFields.forEach((field, index) => {
+            const nutrient = nutrients[index];
+            const input = manualFoodNutritionInputs[index];
+            const showField = missing.includes(nutrient);
+            if (field) field.hidden = !showField;
+            if (input) {
+                input.value = '';
+                input.required = !isSupplement && nutrient === 'calories';
+            }
+        });
+        if (manualFoodNutritionHelp) {
+            manualFoodNutritionHelp.textContent = translateUI(isSupplement
+                ? 'Bản ghi nguồn đã có một số chỉ số. Chỉ nhập những chỉ số đang thiếu, theo đúng khẩu phần ở trên; số bạn nhập sẽ được đánh dấu chưa xác minh.'
+                : 'Nhập số liệu từ nhãn, công thức hoặc nguồn bạn tin cậy cho đúng khẩu phần ở trên. Đây là dữ liệu do bạn nhập, chưa được FitAI kiểm chứng; không nhập số đoán nếu bạn không biết.');
+        }
+        const searchTerm = [
+            candidate.productLabel,
+            candidate.name,
+            'nutrition facts energy protein carbohydrates fat fiber'
+        ].filter(Boolean).join(' ');
+        if (manualFoodSearchOnline) {
+            manualFoodSearchOnline.href = `https://www.google.com/search?q=${encodeURIComponent(searchTerm)}`;
+        }
+        return missing;
+    }
+
+    function readManualFoodNutritionValues() {
+        return Object.fromEntries(['calories', 'protein', 'carbs', 'fat', 'fiber']
+            .map((nutrient, index) => [
+                nutrient,
+                manualFoodNutritionInputs[index]?.value.trim()
+                    ? Number(manualFoodNutritionInputs[index].value)
+                    : null
+            ]));
+    }
+
+    function refreshSelectedNutritionPreview() {
+        if (!candidateNameConfirmed || !selectedNutritionCandidate) return;
+        try {
+            const quantity = Number(foodServingCount?.value);
+            const manualValues = readManualFoodNutritionValues();
+            const manuallyEnteredNutrients = ['calories', 'protein', 'carbs', 'fat', 'fiber']
+                .filter((nutrient) => selectedNutritionCandidate[nutrient] == null
+                    && manualValues[nutrient] != null);
+            const combinedCandidate = {
+                ...selectedNutritionCandidate,
+                ...Object.fromEntries(manuallyEnteredNutrients.map((nutrient) => [
+                    nutrient,
+                    manualValues[nutrient]
+                ]))
+            };
+            const scaled = window.FitAIFoodQuantityUtils.scaleNutritionByQuantity(
+                combinedCandidate,
+                quantity
+            );
+            const candidateName = getVietnameseFoodName(selectedNutritionCandidate);
+            const source = manuallyEnteredNutrients.length
+                ? `${selectedNutritionCandidate.source}; nhập tay chưa xác minh: ${manuallyEnteredNutrients.join(', ')}`
+                : selectedNutritionCandidate.source;
+            showFoodAnalysis({
+                ...scaled,
+                source,
+                manuallyEnteredNutrients,
+                name: (candidateName.toLocaleLowerCase() === selectedNutritionCandidate.name.toLocaleLowerCase()
+                    ? selectedNutritionCandidate.name
+                    : `${candidateName} (${selectedNutritionCandidate.name})`).slice(0, 120)
+            });
+            if (foodSearchStatus) {
+                foodSearchStatus.textContent = translateUI('Số liệu đã được quy đổi theo số khẩu phần; hãy kiểm tra lại trước khi lưu.');
+            }
+        } catch (error) {
+            latestFoodAnalysis = null;
+            if (analysisResult) analysisResult.style.display = 'none';
+            cameraWorkspace?.classList.remove('has-analysis');
+            if (confirmNutritionEstimate) confirmNutritionEstimate.checked = false;
+            if (addFoodBtn) addFoodBtn.disabled = true;
+            if (foodSearchStatus) foodSearchStatus.textContent = translateUI(error.message);
+        }
+    }
+
+    function updateSuggestedFoodQuantity() {
+        if (!selectedNutritionCandidate || quantityManuallyEdited || !foodServingCount) return;
+        const quantity = window.FitAIFoodQuantityUtils.suggestQuantity(
+            selectedNutritionCandidate,
+            readCombinedObjectCounts()
+        );
+        if (foodServingCount.value === String(quantity)) return;
+        foodServingCount.value = String(quantity);
+        refreshSelectedNutritionPreview();
+    }
+
+    function renderCombinedObjectCounts(beverageCounts) {
+        if (!visionCombinedCountList || !visionCombinedCounts) return;
+        visionCombinedCountList.replaceChildren();
+        const beverageCountByType = new Map(beverageCounts.map(({ container, count }) => [container, count]));
+        const combinedCounts = readReviewedObjectCounts()
+            .filter(({ label }) => !['bottle', 'wine glass', 'cup'].includes(label))
+            .map(({ label, count }) => ({ label, count, source: 'YOLO' }));
+        ['can', 'bottle', 'glass', 'cup'].forEach((container) => {
+            combinedCounts.push({
+                label: container,
+                count: beverageCountByType.get(container) || 0,
+                source: 'Gemini'
+            });
+        });
+
+        combinedCounts.forEach(({ label, count, source }, index) => {
+            const item = document.createElement('li');
+            const fieldId = `combined-count-${index}`;
+            const fieldLabel = document.createElement('label');
+            fieldLabel.htmlFor = fieldId;
+            fieldLabel.textContent = `${translateUI(label)} (${source})`;
+            const input = document.createElement('input');
+            input.id = fieldId;
+            input.type = 'number';
+            input.min = '0';
+            input.max = '100';
+            input.step = '1';
+            input.value = String(count);
+            input.dataset.combinedCount = label;
+            input.setAttribute('aria-label', `${translateUI(label)} (${source}) — ${translateUI('Số lượng')}`);
+            input.addEventListener('input', () => {
+                const valid = [...visionCombinedCountList.querySelectorAll('input[data-combined-count]')]
+                    .every((field) => Number.isInteger(Number(field.value))
+                        && Number(field.value) >= 0 && Number(field.value) <= 100);
+                const total = [...visionCombinedCountList.querySelectorAll('input[data-combined-count]')]
+                    .reduce((sum, field) => sum + (Number(field.value) || 0), 0);
+                if (visionCombinedCountSummary) {
+                    visionCombinedCountSummary.textContent = valid
+                        ? `${translateUI('Tổng số lượng đã kiểm tra')}: ${total}`
+                        : translateUI('Số lượng phải là số nguyên từ 0 đến 100.');
+                }
+                updateSuggestedFoodQuantity();
+            });
+            item.append(fieldLabel, input);
+            visionCombinedCountList.append(item);
+        });
+
+        const total = combinedCounts.reduce((sum, item) => sum + item.count, 0);
+        if (visionCombinedCountSummary) {
+            visionCombinedCountSummary.textContent = `${translateUI('Tổng số lượng AI ban đầu')}: ${total}`;
+        }
+        visionCombinedCounts.hidden = false;
     }
 
     if (continueToAppBtn) {
@@ -2068,83 +2295,60 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
-    if (captureImageBtn && foodCameraCaptureInput) {
-        captureImageBtn.addEventListener('click', () => {
-            foodCameraCaptureInput.value = '';
-            foodCameraCaptureInput.click();
-        });
-    }
-
     function showFoodAnalysis(result) {
         latestFoodAnalysis = result;
-        labelFiberBaseAnalysis = result;
-        const formatNutrient = (value, unit) => value === null || value === undefined
-            ? 'Không có dữ liệu'
-            : `${value} ${unit}`;
-        const nutrientLabels = {
-            calories: 'năng lượng',
-            protein: 'chất đạm',
-            carbs: 'tinh bột',
-            fat: 'chất béo',
-            fiber: 'chất xơ'
-        };
-        const missingNutrients = Array.isArray(result.missingNutrients)
-            ? result.missingNutrients
-            : [];
-        const canConfirmFiberFromLabel = result.dataType === 'Branded'
-            && missingNutrients.length === 1
-            && missingNutrients[0] === 'fiber';
+        const manuallyEntered = result.source === manualNutritionSource;
+        if (analysisTitle) {
+            analysisTitle.textContent = translateUI(manuallyEntered
+                ? 'Dinh dưỡng do bạn nhập (chưa xác minh)'
+                : result.manuallyEnteredNutrients?.length
+                    ? 'Một số chỉ số do bạn nhập (chưa xác minh)'
+                : 'Dữ liệu dinh dưỡng có nguồn');
+        }
+        if (confirmNutritionLabel) {
+            confirmNutritionLabel.textContent = translateUI(manuallyEntered
+                ? 'Tôi đã kiểm tra món, khẩu phần và các số liệu do mình nhập.'
+                : result.manuallyEnteredNutrients?.length
+                    ? 'Tôi đã kiểm tra bản ghi nguồn và các chỉ số do mình tự nhập.'
+                : 'Tôi đã kiểm tra đúng món/sản phẩm, nguồn dữ liệu và khẩu phần.');
+        }
         if (analysisFoodName) analysisFoodName.innerText = result.name;
-        if (analysisCalories) analysisCalories.innerText = formatNutrient(result.calories, 'kcal');
-        if (analysisProtein) analysisProtein.innerText = formatNutrient(result.protein, 'g');
-        if (analysisCarbs) analysisCarbs.innerText = formatNutrient(result.carbs, 'g');
-        if (analysisFat) analysisFat.innerText = formatNutrient(result.fat, 'g');
-        if (analysisFiber) analysisFiber.innerText = formatNutrient(result.fiber, 'g');
+        if (analysisCalories) analysisCalories.innerText = `${result.calories} kcal`;
+        if (analysisProtein) analysisProtein.innerText = result.protein == null ? translateUI('Không có dữ liệu') : `${result.protein} g`;
+        if (analysisCarbs) analysisCarbs.innerText = result.carbs == null ? translateUI('Không có dữ liệu') : `${result.carbs} g`;
+        if (analysisFat) analysisFat.innerText = result.fat == null ? translateUI('Không có dữ liệu') : `${result.fat} g`;
+        if (analysisFiber) analysisFiber.innerText = result.fiber == null ? translateUI('Không có dữ liệu') : `${result.fiber} g`;
         if (analysisSource) {
-            analysisSource.textContent = result.fdcId
-                ? `${result.grams} g • ${result.source} • FDC ${result.fdcId}`
-                : `${result.grams} g • ${result.source}`;
+            analysisSource.replaceChildren(document.createTextNode(
+                `${manuallyEntered ? translateUI('Dinh dưỡng do bạn nhập (chưa xác minh)') : result.source} · ${result.sourceBasis} → ${translateUI('khẩu phần')} ${result.servingAmount} ${result.servingUnit} · `
+            ));
+            if (/^https:\/\/(food-nutrition\.canada\.ca|world\.openfoodfacts\.org|fdc\.nal\.usda\.gov)\//.test(result.sourceUrl || '')) {
+                const sourceLink = document.createElement('a');
+                sourceLink.href = result.sourceUrl;
+                sourceLink.target = '_blank';
+                sourceLink.rel = 'noopener noreferrer';
+                sourceLink.textContent = translateUI('Mở bản ghi nguồn');
+                analysisSource.append(sourceLink);
+            }
         }
         if (analysisDataQuality) {
-            analysisDataQuality.hidden = missingNutrients.length === 0;
-            analysisDataQuality.textContent = canConfirmFiberFromLabel
-                ? 'USDA không khai báo chất xơ cho sản phẩm này. Hãy kiểm tra nhãn và chỉ xác nhận 0 g nếu nhãn hỗ trợ điều đó.'
-                : missingNutrients.length
-                    ? `Không thể lưu bản ghi này vì USDA thiếu: ${missingNutrients.map((name) => nutrientLabels[name] || name).join(', ')}. Hãy chọn bản ghi khác có đủ dữ liệu.`
-                : '';
+            analysisDataQuality.hidden = false;
+            analysisDataQuality.textContent = manuallyEntered
+                ? translateUI('Các số liệu này do bạn nhập, chưa được cơ sở dữ liệu kiểm chứng. Chất nào để trống sẽ được lưu là không có dữ liệu, không phải 0.')
+                : result.manuallyEnteredNutrients?.length
+                    ? `${translateUI('Các chỉ số bạn tự nhập chưa được xác minh')}: ${result.manuallyEnteredNutrients.join(', ')}. ${translateUI('Các chỉ số còn lại lấy từ bản ghi nguồn.')}`
+                : ['protein', 'carbs', 'fat', 'fiber'].some((nutrient) => result[nutrient] == null)
+                ? translateUI('Một số chất dinh dưỡng không có trong bản ghi nguồn và được hiển thị là “Không có dữ liệu”; không được coi là 0.')
+                : translateUI('Số liệu lấy từ bản ghi sản phẩm cộng đồng; hãy xác nhận đúng thương hiệu, biến thể và nhãn. Không có bản ghi khớp thì ứng dụng không tự tạo số liệu.');
         }
-        if (confirmLabelFiberZero) confirmLabelFiberZero.checked = false;
-        if (labelFiberConfirmation) labelFiberConfirmation.hidden = !canConfirmFiberFromLabel;
-        if (addFoodBtn) addFoodBtn.disabled = missingNutrients.length > 0;
+        if (confirmNutritionEstimate) confirmNutritionEstimate.checked = false;
+        if (addFoodBtn) addFoodBtn.disabled = true;
         if (analysisResult) analysisResult.style.display = 'flex';
         cameraWorkspace?.classList.add('has-analysis');
     }
 
-    confirmLabelFiberZero?.addEventListener('change', () => {
-        if (!labelFiberBaseAnalysis) return;
-        if (confirmLabelFiberZero.checked) {
-            latestFoodAnalysis = {
-                ...labelFiberBaseAnalysis,
-                fiber: 0,
-                missingNutrients: [],
-                nutritionComplete: true,
-                source: `${labelFiberBaseAnalysis.source} + label confirmation`
-            };
-            if (analysisFiber) analysisFiber.innerText = '0 g';
-            if (analysisDataQuality) {
-                analysisDataQuality.hidden = false;
-                analysisDataQuality.textContent = 'Chất xơ 0 g do người dùng xác nhận từ nhãn sản phẩm.';
-            }
-            if (addFoodBtn) addFoodBtn.disabled = false;
-            return;
-        }
-        latestFoodAnalysis = labelFiberBaseAnalysis;
-        if (analysisFiber) analysisFiber.innerText = 'Không có dữ liệu';
-        if (analysisDataQuality) {
-            analysisDataQuality.hidden = false;
-            analysisDataQuality.textContent = 'USDA không khai báo chất xơ cho sản phẩm này. Hãy kiểm tra nhãn và chỉ xác nhận 0 g nếu nhãn hỗ trợ điều đó.';
-        }
-        if (addFoodBtn) addFoodBtn.disabled = true;
+    confirmNutritionEstimate?.addEventListener('change', () => {
+        if (addFoodBtn) addFoodBtn.disabled = !latestFoodAnalysis || !confirmNutritionEstimate.checked;
     });
 
     async function prepareSelectedFoodImage(input) {
@@ -2154,13 +2358,24 @@ document.addEventListener("DOMContentLoaded", () => {
         visionRequestController?.abort();
         visionRequestController = null;
         selectedFoodImageDataUrl = '';
-        foodLookupGeneration += 1;
-        foodSearchResults = [];
+        recognizedFoodCandidates = [];
+        yoloDetectionState = 'pending';
         resetFoodAnalysis();
+        if (visionFoodCandidates) visionFoodCandidates.replaceChildren();
+        if (objectDetectionCounts) objectDetectionCounts.replaceChildren();
+        if (objectDetectionPanel) objectDetectionPanel.hidden = true;
+        if (continueWithoutYoloBtn) continueWithoutYoloBtn.hidden = true;
+        if (confirmObjectCounts) confirmObjectCounts.checked = false;
+        if (detectObjectsBtn) detectObjectsBtn.disabled = true;
+        if (yoloStatus) yoloStatus.textContent = '';
+        if (yoloDetectionOverlay) yoloDetectionOverlay.getContext('2d')?.clearRect(
+            0, 0, yoloDetectionOverlay.width, yoloDetectionOverlay.height
+        );
         if (foodPreview) {
             foodPreview.hidden = true;
             foodPreview.removeAttribute('src');
         }
+        if (foodPreviewContainer) foodPreviewContainer.hidden = true;
         if (visionStatus) visionStatus.textContent = 'Đang tối ưu ảnh để phân tích...';
         if (visionSigninLink) visionSigninLink.hidden = true;
         if (analyzePhotoBtn) analyzePhotoBtn.disabled = true;
@@ -2171,9 +2386,14 @@ document.addEventListener("DOMContentLoaded", () => {
             if (foodPreview) {
                 foodPreview.src = imageDataUrl;
                 foodPreview.hidden = false;
+                await foodPreview.decode();
             }
+            if (selectionId !== imageSelectionGeneration) return;
+            if (foodPreviewContainer) foodPreviewContainer.hidden = false;
+            if (detectObjectsBtn) detectObjectsBtn.disabled = false;
             if (analyzePhotoBtn) analyzePhotoBtn.disabled = false;
             if (visionStatus) visionStatus.textContent = 'Ảnh đã sẵn sàng. Hãy nhận diện để lấy gợi ý tên món.';
+            updateAnalyzeAvailability();
         } catch (error) {
             if (selectionId !== imageSelectionGeneration) return;
             selectedFoodImageDataUrl = '';
@@ -2181,74 +2401,101 @@ document.addEventListener("DOMContentLoaded", () => {
                 foodPreview.hidden = true;
                 foodPreview.removeAttribute('src');
             }
+            if (foodPreviewContainer) foodPreviewContainer.hidden = true;
             if (analyzePhotoBtn) analyzePhotoBtn.disabled = true;
             if (visionStatus) visionStatus.textContent = error.message;
         }
     }
 
     foodUploadInput?.addEventListener('change', () => prepareSelectedFoodImage(foodUploadInput));
-    foodCameraCaptureInput?.addEventListener('change', () => prepareSelectedFoodImage(foodCameraCaptureInput));
 
-    async function loadSelectedFoodDetails(food, grams) {
-        if (!food) return;
-        const requestId = ++foodLookupGeneration;
-        if (foodSearchStatus) foodSearchStatus.textContent = 'Đang tải khẩu phần và dữ liệu dinh dưỡng USDA...';
-        const response = await fetch(`/api/nutrition/foods/${encodeURIComponent(food.fdcId)}?grams=${encodeURIComponent(grams)}`);
-        const payload = await readJsonResponse(response);
-        if (!response.ok) throw new Error(payload.error || 'Không thể tải chi tiết thực phẩm USDA.');
-        if (requestId !== foodLookupGeneration) return false;
-        showFoodAnalysis(payload.food);
-
-        if (foodPortionSelect && foodPortionLabel) {
-            const portions = payload.portions || [];
-            foodPortionSelect.replaceChildren();
-            if (portions.length) {
-                const customOption = document.createElement('option');
-                customOption.value = String(grams);
-                customOption.textContent = `Khẩu phần tự nhập — ${grams} g`;
-                foodPortionSelect.appendChild(customOption);
-                portions.forEach((portion) => {
-                    const option = document.createElement('option');
-                    option.value = String(portion.gramWeight);
-                    option.textContent = `${portion.label} — ${portion.gramWeight} g`;
-                    foodPortionSelect.appendChild(option);
-                });
-                foodPortionSelect.hidden = false;
-                foodPortionLabel.hidden = false;
-            } else {
-                foodPortionSelect.hidden = true;
-                foodPortionLabel.hidden = true;
-            }
+    function renderYoloDetections(result) {
+        yoloDetectionState = 'ready';
+        if (objectDetectionCounts) objectDetectionCounts.replaceChildren();
+        if (objectDetectionSummary) {
+            const detected = result.counts.reduce((sum, item) => sum + item.count, 0);
+            objectDetectionSummary.textContent = detected
+                ? `${translateUI('Đã phát hiện')} ${detected} ${translateUI('vật thể')} ${translateUI('YOLO đã định vị').toLocaleLowerCase()}.`
+                : translateUI('Chưa phát hiện vật thể thuộc nhóm YOLO hỗ trợ.');
         }
-        if (foodSearchStatus) foodSearchStatus.textContent = `Đã tải bản ghi ${food.dataType} từ USDA. Hãy kiểm tra đúng món và khẩu phần.`;
-        return true;
+        result.counts.forEach(({ classId, label, count }) => {
+            const item = document.createElement('li');
+            const fieldId = `yolo-count-${classId}`;
+            const fieldLabel = document.createElement('label');
+            fieldLabel.htmlFor = fieldId;
+            fieldLabel.textContent = translateUI(label);
+            const input = document.createElement('input');
+            input.id = fieldId;
+            input.type = 'number';
+            input.min = '0';
+            input.max = '100';
+            input.step = '1';
+            input.value = String(count);
+            input.dataset.yoloClass = label;
+            input.setAttribute('aria-label', `${translateUI(label)} — ${translateUI('Số lượng')}`);
+            input.addEventListener('input', () => {
+                if (confirmObjectCounts) confirmObjectCounts.checked = false;
+                const valid = readReviewedObjectCounts().every(({ count: value }) =>
+                    Number.isInteger(value) && value >= 0 && value <= 100);
+                if (!valid && yoloStatus) yoloStatus.textContent = translateUI('Số lượng phải là số nguyên từ 0 đến 100.');
+                updateAnalyzeAvailability();
+            });
+            item.append(fieldLabel, input);
+            objectDetectionCounts?.append(item);
+        });
+        if (objectDetectionPanel) objectDetectionPanel.hidden = false;
+        if (continueWithoutYoloBtn) continueWithoutYoloBtn.hidden = true;
+        if (confirmObjectCounts) confirmObjectCounts.checked = false;
+        if (yoloStatus) yoloStatus.textContent = translateUI('YOLO đã định vị');
+        updateAnalyzeAvailability();
     }
 
-    if (foodResultSelect) {
-        foodResultSelect.addEventListener('change', async () => {
-            const selected = foodSearchResults[Number(foodResultSelect.value)];
-            if (!selected) return;
-            try {
-                await loadSelectedFoodDetails(selected, Number(foodServingGrams?.value || 100));
-            } catch (error) {
-                if (foodSearchStatus) foodSearchStatus.textContent = error.message;
+    detectObjectsBtn?.addEventListener('click', async () => {
+        if (!foodPreview?.naturalWidth || !window.FitAIYoloDetector) {
+            if (yoloStatus) yoloStatus.textContent = translateUI('Không tải được thư viện YOLO trên trình duyệt.');
+            if (continueWithoutYoloBtn) continueWithoutYoloBtn.hidden = false;
+            return;
+        }
+        const selectionId = imageSelectionGeneration;
+        detectObjectsBtn.disabled = true;
+        if (continueWithoutYoloBtn) continueWithoutYoloBtn.hidden = true;
+        if (confirmObjectCounts) confirmObjectCounts.checked = false;
+        if (analyzePhotoBtn) analyzePhotoBtn.disabled = true;
+        if (yoloStatus) yoloStatus.textContent = translateUI('Đang tải thư viện YOLO trên thiết bị...');
+        try {
+            const result = await window.FitAIYoloDetector.detectObjects(foodPreview, (message) => {
+                if (yoloStatus) yoloStatus.textContent = translateUI(message);
+            });
+            if (selectionId !== imageSelectionGeneration) return;
+            if (yoloDetectionOverlay) {
+                window.FitAIYoloDetector.drawDetections(
+                    yoloDetectionOverlay,
+                    foodPreview,
+                    result.boxes,
+                    translateUI
+                );
             }
-        });
-    }
+            renderYoloDetections(result);
+        } catch (error) {
+            if (selectionId !== imageSelectionGeneration) return;
+            yoloDetectionState = 'pending';
+            if (yoloStatus) yoloStatus.textContent = error.message;
+            if (continueWithoutYoloBtn) continueWithoutYoloBtn.hidden = false;
+            updateAnalyzeAvailability();
+        } finally {
+            if (detectObjectsBtn) detectObjectsBtn.disabled = !selectedFoodImageDataUrl;
+        }
+    });
 
-    if (foodPortionSelect) {
-        foodPortionSelect.addEventListener('change', async () => {
-            const selected = foodSearchResults[Number(foodResultSelect?.value || 0)];
-            const grams = Number(foodPortionSelect.value);
-            if (!selected || !grams) return;
-            try {
-                if (foodServingGrams) foodServingGrams.value = grams;
-                await loadSelectedFoodDetails(selected, grams);
-            } catch (error) {
-                if (foodSearchStatus) foodSearchStatus.textContent = error.message;
-            }
-        });
-    }
+    confirmObjectCounts?.addEventListener('change', updateAnalyzeAvailability);
+
+    continueWithoutYoloBtn?.addEventListener('click', () => {
+        yoloDetectionState = 'skipped';
+        if (continueWithoutYoloBtn) continueWithoutYoloBtn.hidden = true;
+        if (objectDetectionPanel) objectDetectionPanel.hidden = true;
+        if (yoloStatus) yoloStatus.textContent = translateUI('YOLO không nhận diện thương hiệu, dung tích hoặc dinh dưỡng; Gemini chỉ gợi ý tên món để tra cứu dữ liệu có nguồn.');
+        updateAnalyzeAvailability();
+    });
 
     async function readJsonResponse(response) {
         const contentType = response.headers.get('content-type') || '';
@@ -2258,178 +2505,36 @@ document.addEventListener("DOMContentLoaded", () => {
         return response.json();
     }
 
-    function stopBarcodeScanner() {
-        if (barcodeScanFrame) cancelAnimationFrame(barcodeScanFrame);
-        barcodeScanFrame = null;
-        if (barcodeStream) barcodeStream.getTracks().forEach((track) => track.stop());
-        barcodeStream = null;
-        if (barcodeVideo) {
-            barcodeVideo.pause();
-            barcodeVideo.srcObject = null;
-            barcodeVideo.classList.remove('is-active');
-        }
-        if (startBarcodeScanBtn) startBarcodeScanBtn.style.display = 'inline-flex';
-        if (stopBarcodeScanBtn) stopBarcodeScanBtn.hidden = true;
-    }
-
-    async function lookupBrandedProduct(barcode) {
-        const normalizedBarcode = String(barcode || '').replace(/\D/g, '');
-        if (!/^(?:\d{8}|\d{12,14})$/.test(normalizedBarcode)) {
-            throw new Error('Mã vạch phải có 8, 12, 13 hoặc 14 chữ số.');
-        }
-        if (barcodeInput) barcodeInput.value = normalizedBarcode;
-        const grams = Number(foodServingGrams?.value || 100);
-        if (!Number.isFinite(grams) || grams < 1 || grams > 2000) {
-            throw new Error('Khẩu phần phải nằm trong khoảng 1–2.000 gram.');
-        }
-        const requestId = ++foodLookupGeneration;
-        resetFoodAnalysis();
-        foodSearchResults = [];
-        if (barcodeStatus) barcodeStatus.textContent = 'Đang tìm sản phẩm thương hiệu trong USDA...';
-        if (lookupBarcodeBtn) lookupBarcodeBtn.disabled = true;
-        try {
-            const response = await fetch(`/api/nutrition/barcode/${encodeURIComponent(normalizedBarcode)}?grams=${encodeURIComponent(grams)}`);
-            const payload = await readJsonResponse(response);
-            if (!response.ok) throw new Error(payload.error || 'Không thể tra cứu mã vạch này.');
-            if (requestId !== foodLookupGeneration) return;
-            foodSearchResults = payload.foods || [];
-            if (!foodSearchResults.length) {
-                throw new Error('Không tìm thấy mã này trong USDA. Hãy nhập tên sản phẩm hoặc kiểm tra nhãn dinh dưỡng.');
-            }
-            if (foodResultSelect) {
-                foodResultSelect.replaceChildren(...foodSearchResults.map((food, index) => {
-                    const option = document.createElement('option');
-                    option.value = index;
-                    option.textContent = `${food.name}${food.brandName ? ` — ${food.brandName}` : ''}`;
-                    return option;
-                }));
-            }
-            if (!await loadSelectedFoodDetails(foodSearchResults[0], grams)) return;
-            if (foodSearchQuery) foodSearchQuery.value = foodSearchResults[0].name;
-            if (barcodeStatus) {
-                barcodeStatus.textContent = `Đã tìm thấy ${foodSearchResults.length} sản phẩm. Hãy đối chiếu tên thương hiệu và khẩu phần trên nhãn.`;
-            }
-        } finally {
-            if (lookupBarcodeBtn) lookupBarcodeBtn.disabled = false;
-        }
-    }
-
-    async function scanBarcodeFrame(timestamp) {
-        if (!barcodeStream || !barcodeDetector || !barcodeVideo) return;
-        if (timestamp - lastBarcodeScanAt >= 250 && barcodeVideo.readyState >= 2) {
-            lastBarcodeScanAt = timestamp;
-            try {
-                const detections = await barcodeDetector.detect(barcodeVideo);
-                const barcode = detections.find((item) => item.rawValue)?.rawValue;
-                if (barcode) {
-                    stopBarcodeScanner();
-                    if (barcodeStatus) barcodeStatus.textContent = `Đã quét mã ${barcode}. Đang tra cứu sản phẩm...`;
-                    try {
-                        await lookupBrandedProduct(barcode);
-                    } catch (error) {
-                        if (barcodeStatus) barcodeStatus.textContent = error.message;
-                    }
-                    return;
-                }
-            } catch {
-                stopBarcodeScanner();
-                if (barcodeStatus) barcodeStatus.textContent = 'Không thể đọc mã vạch. Hãy nhập dãy số bên dưới mã.';
-                return;
-            }
-        }
-        barcodeScanFrame = requestAnimationFrame(scanBarcodeFrame);
-    }
-
-    if (startBarcodeScanBtn) {
-        startBarcodeScanBtn.addEventListener('click', async () => {
-            if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-                if (barcodeStatus) barcodeStatus.textContent = 'Quét trực tiếp cần HTTPS hoặc localhost. Bạn vẫn có thể nhập mã bằng tay.';
-                return;
-            }
-            if (!('BarcodeDetector' in window)) {
-                if (barcodeStatus) barcodeStatus.textContent = 'Trình duyệt này chưa hỗ trợ quét mã. Hãy nhập dãy số bên dưới mã vạch.';
-                barcodeInput?.focus();
-                return;
-            }
-            startBarcodeScanBtn.disabled = true;
-            try {
-                const supportedFormats = typeof window.BarcodeDetector.getSupportedFormats === 'function'
-                    ? await window.BarcodeDetector.getSupportedFormats()
-                    : [];
-                const requestedFormats = ['ean_13', 'ean_8', 'upc_a', 'upc_e']
-                    .filter((format) => supportedFormats.includes(format));
-                barcodeDetector = new window.BarcodeDetector(
-                    requestedFormats.length ? { formats: requestedFormats } : undefined
-                );
-                barcodeStream = await navigator.mediaDevices.getUserMedia({
-                    video: { facingMode: { ideal: 'environment' } },
-                    audio: false
-                });
-                barcodeVideo.srcObject = barcodeStream;
-                barcodeVideo.classList.add('is-active');
-                await barcodeVideo.play();
-                startBarcodeScanBtn.style.display = 'none';
-                if (stopBarcodeScanBtn) stopBarcodeScanBtn.hidden = false;
-                if (barcodeStatus) barcodeStatus.textContent = 'Đưa mã vạch vào giữa khung hình và giữ máy ổn định.';
-                barcodeScanFrame = requestAnimationFrame(scanBarcodeFrame);
-            } catch (error) {
-                stopBarcodeScanner();
-                const message = error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError'
-                    ? 'Bạn chưa cấp quyền camera. Hãy cho phép camera hoặc nhập mã bằng tay.'
-                    : error.name === 'NotFoundError'
-                        ? 'Không tìm thấy camera trên thiết bị này. Bạn vẫn có thể nhập mã bằng tay.'
-                        : 'Không thể mở camera. Hãy thử lại hoặc nhập mã bằng tay.';
-                if (barcodeStatus) barcodeStatus.textContent = message;
-            } finally {
-                startBarcodeScanBtn.disabled = false;
-            }
-        });
-    }
-
-    stopBarcodeScanBtn?.addEventListener('click', () => {
-        stopBarcodeScanner();
-        if (barcodeStatus) barcodeStatus.textContent = 'Đã dừng quét mã.';
-    });
-
-    lookupBarcodeBtn?.addEventListener('click', async () => {
-        stopBarcodeScanner();
-        try {
-            await lookupBrandedProduct(barcodeInput?.value);
-        } catch (error) {
-            if (barcodeStatus) barcodeStatus.textContent = error.message;
-        }
-    });
-
-    barcodeInput?.addEventListener('input', () => {
-        barcodeInput.value = barcodeInput.value.replace(/\D/g, '').slice(0, 14);
-        foodLookupGeneration += 1;
-        foodSearchResults = [];
-        resetFoodAnalysis();
-        if (foodResultSelect) foodResultSelect.replaceChildren();
-    });
-
-    window.addEventListener('pagehide', stopBarcodeScanner);
-    document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'hidden' && barcodeStream) {
-            stopBarcodeScanner();
-            if (barcodeStatus) barcodeStatus.textContent = 'Đã tạm dừng camera khi rời trang. Bấm “Quét mã” để tiếp tục.';
-        }
-    });
-
-    function applyVisionCandidate(candidate) {
-        if (!candidate || !foodSearchQuery) return;
-        foodSearchQuery.value = candidate.name;
-    }
-
     if (visionFoodCandidates) {
         visionFoodCandidates.addEventListener('change', () => {
-            let candidate;
-            try {
-                candidate = JSON.parse(visionFoodCandidates.value);
-            } catch {
-                return;
+            const candidate = recognizedFoodCandidates[Number(visionFoodCandidates.value)];
+            if (!candidate) return;
+            latestFoodAnalysis = null;
+            selectedRecognizedFood = candidate;
+            selectedNutritionCandidate = candidate.source ? candidate : null;
+            quantityManuallyEdited = false;
+            candidateNameConfirmed = false;
+            if (foodServingCountField) foodServingCountField.hidden = !selectedNutritionCandidate;
+            if (selectedNutritionCandidate) {
+                updateSuggestedFoodQuantity();
+                if (foodServingCount && foodServingCount.value === '1') {
+                    foodServingCount.value = String(window.FitAIFoodQuantityUtils.suggestQuantity(
+                        candidate,
+                        readCombinedObjectCounts()
+                    ));
+                }
             }
-            if (!Number.isFinite(candidate.confidence)) return;
+            if (confirmFoodCandidateBtn) {
+                confirmFoodCandidateBtn.disabled = false;
+                confirmFoodCandidateBtn.textContent = translateUI('Chọn gợi ý và xem dinh dưỡng');
+            }
+            if (manualFoodNutrition) manualFoodNutrition.hidden = true;
+            manualFoodNutritionInputs.forEach((input) => {
+                if (input) input.value = '';
+            });
+            if (analysisResult) analysisResult.style.display = 'none';
+            if (confirmNutritionEstimate) confirmNutritionEstimate.checked = false;
+            if (addFoodBtn) addFoodBtn.disabled = true;
             if (visionConfidence) {
                 const percent = Math.round(candidate.confidence * 100);
                 visionConfidence.textContent = `Độ tin cậy của gợi ý: ${percent}%.`;
@@ -2440,79 +2545,238 @@ document.addEventListener("DOMContentLoaded", () => {
 
     if (confirmFoodCandidateBtn) {
         confirmFoodCandidateBtn.addEventListener('click', () => {
-            if (!visionFoodCandidates?.value) return;
-            let candidate;
-            try {
-                candidate = JSON.parse(visionFoodCandidates.value);
-            } catch {
-                if (visionStatus) visionStatus.textContent = 'Không thể đọc gợi ý này. Hãy phân tích ảnh lại.';
+            const candidate = recognizedFoodCandidates[Number(visionFoodCandidates?.value)];
+            if (!candidate) return;
+            if (typeof candidate.calories !== 'number' || !candidate.source) {
+                selectedNutritionCandidate = null;
+                selectedRecognizedFood = candidate;
+                candidateNameConfirmed = true;
+                latestFoodAnalysis = null;
+                if (analysisResult) analysisResult.style.display = 'none';
+                cameraWorkspace?.classList.remove('has-analysis');
+                if (confirmNutritionEstimate) confirmNutritionEstimate.checked = false;
+                if (addFoodBtn) addFoodBtn.disabled = true;
+                updateManualFoodNutritionForm(candidate);
+                if (manualFoodNutrition) manualFoodNutrition.hidden = false;
+                if (confirmFoodCandidateBtn) {
+                    confirmFoodCandidateBtn.disabled = true;
+                    confirmFoodCandidateBtn.textContent = translateUI('Đã xác nhận tên món');
+                }
+                if (foodSearchStatus) {
+                    foodSearchStatus.textContent = `${translateUI('Bạn đã chọn tên món')}: ${getVietnameseFoodName(candidate)}. ${translateUI('Không tìm thấy dữ liệu có nguồn. Bạn có thể nhập số liệu từ nhãn hoặc nguồn riêng; dữ liệu nhập tay sẽ được đánh dấu chưa xác minh.')}`;
+                }
                 return;
             }
-            applyVisionCandidate(candidate);
-            resetFoodAnalysis();
-            if (recognizeFoodBtn) recognizeFoodBtn.disabled = false;
-            if (visionStatus) visionStatus.textContent = 'Đã xác nhận tên món. Hãy nhập khối lượng đã cân rồi tra cứu USDA.';
+            selectedNutritionCandidate = candidate;
+            candidateNameConfirmed = true;
+            const missingNutrients = updateManualFoodNutritionForm(candidate, true);
+            if (manualFoodNutrition) manualFoodNutrition.hidden = missingNutrients.length === 0;
+            refreshSelectedNutritionPreview();
+            if (latestFoodAnalysis && confirmFoodCandidateBtn) {
+                confirmFoodCandidateBtn.disabled = true;
+                confirmFoodCandidateBtn.textContent = translateUI('Đã chọn — xem dữ liệu bên dưới');
+            }
+            if (foodSearchStatus && latestFoodAnalysis) {
+                foodSearchStatus.textContent = `${translateUI('Đang hiển thị dữ liệu từ')} ${candidate.source} ${translateUI('cho tổng khẩu phần')} ${latestFoodAnalysis?.servingAmount ?? candidate.servingAmount} ${candidate.servingUnit} (${latestFoodAnalysis?.quantity || 1} ${translateUI('khẩu phần')}). ${translateUI('Hãy kiểm tra rồi xác nhận trước khi lưu.')}`;
+            }
         });
     }
 
-    if (foodSearchQuery) {
-        foodSearchQuery.addEventListener('input', () => {
-            foodLookupGeneration += 1;
-            foodSearchResults = [];
-            resetFoodAnalysis();
-            if (foodResultSelect) foodResultSelect.replaceChildren();
-            if (foodSearchQuery.value.trim().length >= 2 && recognizeFoodBtn) recognizeFoodBtn.disabled = false;
+    previewManualFoodNutrition?.addEventListener('click', () => {
+        if (!candidateNameConfirmed || !selectedRecognizedFood) return;
+        const servingAmount = Number(foodServingGrams?.value);
+        const servingUnit = getEl('food-serving-unit')?.value || 'g';
+        if (!Number.isFinite(servingAmount) || servingAmount < 1 || servingAmount > 2000
+            || !['g', 'ml'].includes(servingUnit)) {
+            if (foodSearchStatus) {
+                foodSearchStatus.textContent = translateUI('Khẩu phần phải nằm trong khoảng 1–2.000 g hoặc ml.');
+            }
+            foodServingGrams?.focus();
+            return;
+        }
+        const invalidInput = manualFoodNutritionInputs.find((input, index) =>
+            input && !manualFoodNutritionFields[index]?.hidden && !input.checkValidity());
+        if (invalidInput) {
+            invalidInput.reportValidity();
+            return;
+        }
+        if (selectedNutritionCandidate) {
+            refreshSelectedNutritionPreview();
+            if (foodSearchStatus) {
+                foodSearchStatus.textContent = translateUI('Hãy kiểm tra nguồn và các chỉ số bạn tự nhập rồi xác nhận để thêm vào nhật ký.');
+            }
+            return;
+        }
+        const values = manualFoodNutritionInputs.map((input) =>
+            input?.value.trim() ? Number(input.value) : null);
+        if (typeof values[0] !== 'number') {
+            manualFoodNutritionInputs[0]?.reportValidity();
+            return;
+        }
+        const displayName = getVietnameseFoodName(selectedRecognizedFood);
+        showFoodAnalysis({
+            name: displayName.slice(0, 120),
+            calories: values[0],
+            protein: values[1],
+            carbs: values[2],
+            fat: values[3],
+            fiber: values[4],
+            servingAmount,
+            servingUnit,
+            ...(servingUnit === 'g' ? { grams: servingAmount } : {}),
+            source: manualNutritionSource,
+            sourceBasis: translateUI('Số liệu do bạn nhập')
         });
-    }
-
-    foodServingGrams?.addEventListener('input', () => {
-        foodLookupGeneration += 1;
-        foodSearchResults = [];
-        resetFoodAnalysis();
-        if (foodResultSelect) foodResultSelect.replaceChildren();
+        if (foodSearchStatus) {
+            foodSearchStatus.textContent = translateUI('Hãy kiểm tra số liệu thủ công bên dưới rồi xác nhận để thêm vào nhật ký.');
+        }
     });
+
+    foodServingCount?.addEventListener('input', () => {
+        quantityManuallyEdited = true;
+        refreshSelectedNutritionPreview();
+    });
+
+    function resetVisionForServingChange() {
+        visionRequestController?.abort();
+        visionRequestController = null;
+        recognizedFoodCandidates = [];
+        resetFoodAnalysis();
+        if (visionFoodCandidates) visionFoodCandidates.replaceChildren();
+        updateAnalyzeAvailability();
+        if (foodSearchStatus) foodSearchStatus.textContent = 'Khẩu phần đã thay đổi. Hãy nhận diện ảnh lại để tra cứu và quy đổi dữ liệu.';
+    }
+
+    foodServingGrams?.addEventListener('input', resetVisionForServingChange);
+    getEl('food-serving-unit')?.addEventListener('change', resetVisionForServingChange);
 
     if (analyzePhotoBtn) {
         analyzePhotoBtn.addEventListener('click', async () => {
             if (!selectedFoodImageDataUrl) return;
+            if (yoloDetectionState === 'ready' && !confirmObjectCounts?.checked) {
+                if (yoloStatus) yoloStatus.textContent = translateUI('Hãy xác nhận bạn đã kiểm tra số lượng YOLO trước khi phân tích.');
+                confirmObjectCounts?.focus();
+                return;
+            }
+            if (yoloDetectionState !== 'ready' && yoloDetectionState !== 'skipped') {
+                if (yoloStatus) yoloStatus.textContent = translateUI('Chưa chạy YOLO. Hãy đếm vật thể hoặc chọn tiếp tục chỉ với Gemini.');
+                return;
+            }
+            const servingAmount = Number(foodServingGrams?.value);
+            const servingUnit = getEl('food-serving-unit')?.value || 'g';
+            if (!Number.isFinite(servingAmount) || servingAmount < 1 || servingAmount > 2000
+                || !['g', 'ml'].includes(servingUnit)) {
+                if (foodSearchStatus) foodSearchStatus.textContent = translateUI('Khẩu phần phải nằm trong khoảng 1–2.000 g hoặc ml.');
+                foodServingGrams?.focus();
+                return;
+            }
             visionRequestController?.abort();
             const requestController = new AbortController();
             visionRequestController = requestController;
+            recognizedFoodCandidates = [];
+            resetFoodAnalysis();
             analyzePhotoBtn.disabled = true;
-            if (visionStatus) visionStatus.textContent = 'AI đang kiểm tra món ăn trong ảnh...';
+            if (visionStatus) visionStatus.textContent = 'Gemini đang nhận diện món; FitAI sẽ tra cứu dữ liệu dinh dưỡng có nguồn...';
             if (visionSigninLink) visionSigninLink.hidden = true;
+            if (foodSearchStatus) foodSearchStatus.textContent = 'Đang nhận diện ảnh và tra cứu Open Food Facts...';
             try {
                 const response = await firebaseAuthenticatedFetch('/api/vision/recognize-food', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ imageDataUrl: selectedFoodImageDataUrl }),
+                    body: JSON.stringify({
+                        imageDataUrl: selectedFoodImageDataUrl,
+                        servingAmount,
+                        servingUnit,
+                        objectDetectionUsed: yoloDetectionState === 'ready',
+                        objectCounts: yoloDetectionState === 'ready' ? readReviewedObjectCounts() : []
+                    }),
                     signal: requestController.signal
                 });
                 const payload = await readJsonResponse(response);
                 if (!response.ok) throw new Error(payload.error || 'Không thể phân tích ảnh này.');
                 if (visionRequestController !== requestController) return;
-                if (!payload.isFood || !payload.candidates?.length) {
+                renderCombinedObjectCounts(payload.beverageCounts || []);
+                if (!payload.isFood) {
                     throw new Error(payload.note || 'Không nhận diện được món ăn. Hãy thử ảnh rõ hơn.');
                 }
+                if (!payload.candidates?.length) {
+                    const recognizedNames = (payload.recognizedFoods || [])
+                        .map(getVietnameseFoodName)
+                        .filter(Boolean)
+                        .join(', ');
+                    const sourceStatus = payload.nutritionSourceStatus || {};
+                    const sourceUnavailable = sourceStatus.openFoodFacts?.applicable !== false
+                        && (!sourceStatus.openFoodFacts?.available || sourceStatus.openFoodFacts?.error)
+                        && (!sourceStatus.foodDataCentral?.applicable
+                            || !sourceStatus.foodDataCentral?.available || sourceStatus.foodDataCentral?.error);
+                    const detail = sourceStatus.productConfirmation?.applicable
+                        && !sourceStatus.productConfirmation?.confirmed
+                        ? 'Gemini chưa xác nhận được sản phẩm trong Open Food Facts; hãy kiểm tra tên và nhập số liệu từ nguồn bạn tin cậy.'
+                        : !recognizedNames
+                        ? 'Gemini chưa đưa ra tên món cụ thể; hãy thử ảnh rõ hơn.'
+                        : sourceUnavailable
+                            ? 'Open Food Facts đang tạm thời không khả dụng.'
+                            : 'Không tìm thấy bản ghi dinh dưỡng phù hợp trong các nguồn đã tra cứu.';
+                    const message = `${recognizedNames ? `${translateUI('Gemini nhận diện')}: ${recognizedNames}. ` : ''}${translateUI(detail)} ${translateUI('Không hiển thị số dinh dưỡng do AI tự ước tính.')}`;
+                    if (foodSearchStatus) foodSearchStatus.textContent = message;
+                    if (visionStatus) visionStatus.textContent = payload.note || message;
+                    if (payload.isFood && payload.recognizedFoods?.length) {
+                        recognizedFoodCandidates = payload.recognizedFoods;
+                        visionFoodCandidates?.replaceChildren(...recognizedFoodCandidates.map((candidate, index) => {
+                            const option = document.createElement('option');
+                            option.value = String(index);
+                            const packageLabel = candidate.productLabel ? ` — ${candidate.productLabel}` : '';
+                            option.textContent = `${getVietnameseFoodName(candidate)}${packageLabel} — Gemini`;
+                            return option;
+                        }));
+                        if (visionFoodCandidates) visionFoodCandidates.hidden = false;
+                        if (visionCandidatesLabel) visionCandidatesLabel.hidden = false;
+                        visionFoodCandidates?.dispatchEvent(new Event('change'));
+                        if (confirmFoodCandidateBtn) confirmFoodCandidateBtn.hidden = false;
+                        if (foodSearchStatus) {
+                            foodSearchStatus.textContent = `${message} ${translateUI('Bạn có thể xác nhận tên món rồi nhập số liệu từ nhãn hoặc nguồn riêng; dữ liệu thủ công sẽ được đánh dấu chưa xác minh.')}`;
+                        }
+                    }
+                    return;
+                }
 
-                visionFoodCandidates.replaceChildren(...payload.candidates.map((candidate) => {
+                recognizedFoodCandidates = payload.candidates;
+                visionFoodCandidates.replaceChildren(...recognizedFoodCandidates.map((candidate, index) => {
                     const option = document.createElement('option');
-                    option.value = JSON.stringify(candidate);
-                    option.textContent = `${candidate.name} — độ tin cậy ${Math.round(candidate.confidence * 100)}%`;
+                    option.value = String(index);
+                    const displayName = getVietnameseFoodName(candidate);
+                    const unavailableNutrients = ['protein', 'carbs', 'fat', 'fiber']
+                        .filter((name) => candidate[name] == null)
+                        .map((name) => translateUI(name))
+                        .join(', ');
+                    const unavailableLabel = unavailableNutrients
+                        ? ` · ${translateUI('thiếu dữ liệu')}: ${unavailableNutrients}`
+                        : '';
+                    const productConfirmation = candidate.productConfirmedByGemini
+                        ? ` · ${translateUI('Sản phẩm đã được Gemini đối chiếu với ảnh')}`
+                        : '';
+                    option.textContent = `${displayName} — ${candidate.name} — ${candidate.source}${productConfirmation} · ${candidate.calories} kcal / ${candidate.servingAmount} ${candidate.servingUnit}${unavailableLabel}`;
                     return option;
                 }));
                 visionFoodCandidates.hidden = false;
                 if (visionCandidatesLabel) visionCandidatesLabel.hidden = false;
                 visionFoodCandidates.dispatchEvent(new Event('change'));
                 if (confirmFoodCandidateBtn) confirmFoodCandidateBtn.hidden = false;
-                if (recognizeFoodBtn) recognizeFoodBtn.disabled = true;
+                if (foodSearchStatus) foodSearchStatus.textContent = 'Chọn đúng bản ghi thực phẩm/sản phẩm, kiểm tra nguồn và khẩu phần trước khi lưu.';
                 if (visionStatus) {
                     const confidenceMessage = payload.confidenceLevel === 'low'
-                        ? 'Độ tin cậy thấp; hãy kiểm tra kỹ hoặc dùng ảnh rõ hơn.'
+                        ? 'Độ tin cậy nhận diện thấp; hãy kiểm tra kỹ hoặc dùng ảnh rõ hơn.'
                         : payload.confidenceLevel === 'medium'
-                            ? 'Độ tin cậy vừa; cần xác nhận trước khi tiếp tục.'
-                            : 'Độ tin cậy cao nhưng vẫn cần bạn xác nhận.';
-                    visionStatus.textContent = `${payload.note || ''} ${confidenceMessage}`;
+                            ? 'Độ tin cậy nhận diện vừa; vẫn cần bạn xác nhận.'
+                            : 'Độ tin cậy nhận diện cao; số dinh dưỡng được lấy từ bản ghi nguồn đã chọn.';
+                    const sourceStatus = payload.nutritionSourceStatus || {};
+                    const applicableSources = Object.values(sourceStatus)
+                        .filter((status) => status?.applicable !== false);
+                    const sourceWarning = applicableSources.length
+                        && applicableSources.every((status) => !status.available || status.error)
+                        ? ` ${translateUI('Không truy cập được các cơ sở dữ liệu dinh dưỡng lúc này.')}`
+                        : '';
+                    visionStatus.textContent = `${payload.note || ''} ${translateUI(confidenceMessage)}${sourceWarning}`;
                 }
             } catch (error) {
                 if (error.name !== 'AbortError' && visionRequestController === requestController && visionStatus) {
@@ -2524,59 +2788,7 @@ document.addEventListener("DOMContentLoaded", () => {
             } finally {
                 if (visionRequestController === requestController) {
                     visionRequestController = null;
-                    analyzePhotoBtn.disabled = !selectedFoodImageDataUrl;
-                }
-            }
-        });
-    }
-
-    if (recognizeFoodBtn) {
-        recognizeFoodBtn.addEventListener('click', async () => {
-            const query = foodSearchQuery?.value.trim() || '';
-            if (query.length < 2) {
-                if (foodSearchStatus) foodSearchStatus.textContent = 'Hãy nhập tên món có ít nhất 2 ký tự.';
-                foodSearchQuery?.focus();
-                return;
-            }
-            const grams = Number(foodServingGrams?.value || 100);
-            if (!Number.isFinite(grams) || grams < 1 || grams > 2000) {
-                if (foodSearchStatus) foodSearchStatus.textContent = 'Khẩu phần phải nằm trong khoảng 1–2.000 gram.';
-                foodServingGrams?.focus();
-                return;
-            }
-
-            const requestId = ++foodLookupGeneration;
-            resetFoodAnalysis();
-            foodSearchResults = [];
-            recognizeFoodBtn.disabled = true;
-            if (foodSearchStatus) foodSearchStatus.textContent = 'Đang tìm trên USDA FoodData Central...';
-            try {
-                const response = await fetch(`/api/nutrition/search?q=${encodeURIComponent(query)}&grams=${encodeURIComponent(grams)}`);
-                const payload = await readJsonResponse(response);
-                if (!response.ok) throw new Error(payload.error || 'Không thể tìm kiếm thực phẩm.');
-                if (requestId !== foodLookupGeneration) return;
-                foodSearchResults = payload.foods || [];
-                if (!foodSearchResults.length) throw new Error('Không tìm thấy món phù hợp. Hãy thử tên tiếng Anh ngắn và tổng quát hơn.');
-
-                if (foodResultSelect) {
-                    foodResultSelect.replaceChildren(...foodSearchResults.map((food, index) => {
-                        const option = document.createElement('option');
-                        option.value = index;
-                        option.textContent = `${food.name} (${food.dataType})`;
-                        return option;
-                    }));
-                }
-                if (!await loadSelectedFoodDetails(foodSearchResults[0], grams)) return;
-                if (foodSearchStatus) foodSearchStatus.textContent = `Tìm thấy ${foodSearchResults.length} kết quả USDA. Hãy chọn bản ghi và khẩu phần gần đúng nhất.`;
-                recognizeFoodBtn.disabled = false;
-            } catch (error) {
-                if (requestId === foodLookupGeneration) {
-                    resetFoodAnalysis();
-                    if (foodSearchStatus) foodSearchStatus.textContent = error.message;
-                }
-            } finally {
-                if (requestId === foodLookupGeneration) {
-                    recognizeFoodBtn.disabled = (foodSearchQuery?.value.trim().length || 0) < 2;
+                    updateAnalyzeAvailability();
                 }
             }
         });
@@ -2584,14 +2796,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     if (addFoodBtn) {
         addFoodBtn.addEventListener('click', async () => {
-            if (!latestFoodAnalysis) return;
-            if (latestFoodAnalysis.nutritionComplete === false
-                || latestFoodAnalysis.missingNutrients?.length) {
-                if (foodSearchStatus) {
-                    foodSearchStatus.textContent = 'Không thể lưu món có dữ liệu dinh dưỡng bị thiếu. Hãy chọn bản ghi USDA khác.';
-                }
-                return;
-            }
+            if (!latestFoodAnalysis || !confirmNutritionEstimate?.checked) return;
             const dietaryConflict = window.FitAIDietaryUtils?.findDietaryConflict(
                 latestFoodAnalysis.name,
                 globalProfileData?.dietaryPreference
@@ -2618,12 +2823,10 @@ document.addEventListener("DOMContentLoaded", () => {
                     carbs: latestFoodAnalysis.carbs,
                     fat: latestFoodAnalysis.fat,
                     fiber: latestFoodAnalysis.fiber,
-                    servingGrams: latestFoodAnalysis.grams,
-                    nutritionSource: latestFoodAnalysis.source,
-                    fdcId: latestFoodAnalysis.fdcId || null,
-                    dataType: latestFoodAnalysis.dataType,
-                    brandName: latestFoodAnalysis.brandName || null,
-                    gtinUpc: latestFoodAnalysis.gtinUpc || null
+                    ...(latestFoodAnalysis.servingUnit === 'ml'
+                        ? { servingMl: latestFoodAnalysis.servingAmount }
+                        : { servingGrams: latestFoodAnalysis.servingAmount }),
+                    nutritionSource: latestFoodAnalysis.source
                 });
                 if (foodSearchStatus) foodSearchStatus.textContent = `Đã thêm ${latestFoodAnalysis.name} vào nhật ký.`;
                 if (foodUploadInput) foodUploadInput.value = '';

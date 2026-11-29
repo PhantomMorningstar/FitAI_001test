@@ -35,8 +35,28 @@ test('legacy entries without serving size use 100 grams as baseline', () => {
   assert.equal(scaleFoodEntry(legacyEntry, 200).calories, 500);
 });
 
-test('portion validation rejects unsafe or implausible values', () => {
+test('portion validation rejects unsafe or implausible amounts', () => {
   for (const value of [0, -1, 2001, '', 'not-a-number']) {
-    assert.throws(() => normalizeServingGrams(value), /between 1 and 2000 grams/);
+    assert.throws(() => normalizeServingGrams(value), /between 1 and 2000/);
   }
+});
+
+test('editing a milliliter serving preserves units and unavailable nutrients', () => {
+  const drink = {
+    servingMl: 250,
+    calories: 115,
+    protein: 0,
+    carbs: 27.5,
+    fat: 0,
+    fiber: null
+  };
+  assert.deepEqual(scaleFoodEntry(drink, 500, 'ml'), {
+    servingMl: 500,
+    calories: 230,
+    protein: 0,
+    carbs: 55,
+    fat: 0,
+    fiber: null
+  });
+  assert.throws(() => scaleFoodEntry(drink, 100, 'g'), /cannot be mixed/);
 });

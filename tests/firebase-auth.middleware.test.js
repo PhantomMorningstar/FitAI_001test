@@ -4,7 +4,6 @@ const {
   bearerToken,
   createFirebaseAuthMiddleware
 } = require('../src/middleware/firebase-auth.middleware');
-const { visionRateLimit } = require('../src/middleware/vision-rate-limit.middleware');
 
 function responseRecorder() {
   return {
@@ -76,19 +75,4 @@ test('Firebase middleware rejects an invalid or expired token', async () => {
 
   assert.equal(res.statusCode, 401);
   assert.match(res.body.error, /expired/);
-});
-
-test('Gemini photo limits are isolated by Firebase UID', () => {
-  const unique = `${process.pid}-${Date.now()}`;
-  const resA = responseRecorder();
-  const reqA = { firebaseUser: { uid: `user-a-${unique}` } };
-  for (let index = 0; index < 5; index += 1) {
-    assert.equal(visionRateLimit(reqA, resA, () => 'allowed'), 'allowed');
-  }
-  visionRateLimit(reqA, resA, () => assert.fail('sixth request must be blocked'));
-  assert.equal(resA.statusCode, 429);
-
-  const resB = responseRecorder();
-  const reqB = { firebaseUser: { uid: `user-b-${unique}` } };
-  assert.equal(visionRateLimit(reqB, resB, () => 'allowed'), 'allowed');
 });

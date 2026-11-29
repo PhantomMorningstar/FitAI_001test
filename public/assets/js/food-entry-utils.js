@@ -10,27 +10,42 @@
         return Math.round((value + Number.EPSILON) * factor) / factor;
     }
 
-    function normalizeServingGrams(value) {
-        const grams = Number(value);
-        if (!Number.isFinite(grams) || grams < 1 || grams > 2000) {
-            throw new RangeError('Portion must be between 1 and 2000 grams.');
+    function normalizeServingAmount(value) {
+        const amount = Number(value);
+        if (!Number.isFinite(amount) || amount < 1 || amount > 2000) {
+            throw new RangeError('Portion must be between 1 and 2000 g or ml.');
         }
-        return round(grams, 1);
+        return round(amount, 1);
     }
 
-    function scaleFoodEntry(entry, requestedGrams) {
-        const servingGrams = normalizeServingGrams(requestedGrams);
-        const currentGrams = normalizeServingGrams(entry.servingGrams || 100);
-        const ratio = servingGrams / currentGrams;
-        const scaled = { servingGrams };
+    function scaleFoodEntry(entry, requestedAmount, servingUnit) {
+        const unit = servingUnit || (entry.servingMl != null ? 'ml' : 'g');
+        if (!['g', 'ml'].includes(unit) || (unit === 'ml' && entry.servingGrams != null)
+            || (unit === 'g' && entry.servingMl != null)) {
+            throw new TypeError('Serving units cannot be mixed when editing a food entry.');
+        }
+        const amount = normalizeServingAmount(requestedAmount);
+        const currentAmount = normalizeServingAmount(
+            unit === 'ml' ? (entry.servingMl || 100) : (entry.servingGrams || 100)
+        );
+        const ratio = amount / currentAmount;
+        const scaled = unit === 'ml' ? { servingMl: amount } : { servingGrams: amount };
 
         nutrients.forEach((nutrient) => {
-            const value = Number(entry[nutrient] || 0);
+            if (entry[nutrient] == null) {
+                scaled[nutrient] = null;
+                return;
+            }
+            const value = Number(entry[nutrient]);
             if (!Number.isFinite(value) || value < 0) throw new TypeError(`Invalid ${nutrient} value.`);
             scaled[nutrient] = round(value * ratio, nutrient === 'calories' ? 0 : 1);
         });
         return scaled;
     }
 
-    return { normalizeServingGrams, scaleFoodEntry };
+    return {
+        normalizeServingAmount,
+        normalizeServingGrams: normalizeServingAmount,
+        scaleFoodEntry
+    };
 }));

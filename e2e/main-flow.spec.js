@@ -3,6 +3,13 @@ const path = require('node:path');
 const app = require('../src/app');
 
 let server;
+const YOLO_TEST_STUB = `window.FitAIYoloDetector = {
+  detectObjects: async () => ({
+    boxes: [],
+    counts: [{ classId: 39, label: 'bottle', count: 10 }]
+  }),
+  drawDetections: () => {}
+};`;
 
 test.beforeAll(async () => {
   server = app.listen(3107, '127.0.0.1');
@@ -96,6 +103,10 @@ test('guest completes onboarding and opens every primary page without a browser 
     });
   });
   await page.route('https://cdnjs.cloudflare.com/**', (route) => route.abort());
+  await page.route('**/assets/js/yolo-detection.js', (route) => route.fulfill({
+    contentType: 'application/javascript',
+    body: YOLO_TEST_STUB
+  }));
 
   await page.goto('/');
   await expect(page.locator('#onboarding-screen')).toBeVisible();
@@ -145,6 +156,9 @@ test('guest completes onboarding and opens every primary page without a browser 
         mimeType: 'image/png',
         buffer: Buffer.from(imageDataUrl.split(',')[1], 'base64')
       });
+      await page.locator('#detect-objects-btn').click();
+      await expect(page.locator('#object-detection-panel')).toBeVisible();
+      await page.locator('#confirm-object-counts').check();
       await page.locator('#analyze-photo-btn').click();
       await expect(page.locator('#vision-signin-link')).toBeVisible();
     }
@@ -191,6 +205,10 @@ test('registered account keeps its profile and health records after sign-out and
     });
   });
   await page.route('https://cdnjs.cloudflare.com/**', (route) => route.abort());
+  await page.route('**/assets/js/yolo-detection.js', (route) => route.fulfill({
+    contentType: 'application/javascript',
+    body: YOLO_TEST_STUB
+  }));
   await page.route('**/assets/js/app.js*', async (route) => {
     const response = await route.fetch();
     let source = await response.text();
@@ -210,45 +228,32 @@ test('registered account keeps its profile and health records after sign-out and
     );
     return route.fulfill({ response, body: source });
   });
-  await page.route('**/api/nutrition/search?*', (route) => route.fulfill({
-    contentType: 'application/json',
-    body: JSON.stringify({
-      foods: [{ fdcId: 123456, name: 'Oatmeal', dataType: 'Foundation' }]
-    })
-  }));
-  await page.route('**/api/nutrition/barcode/*', (route) => route.fulfill({
-    contentType: 'application/json',
-    body: JSON.stringify({
-      foods: [{ fdcId: 765432, name: 'Branded Oatmeal', brandName: 'Fit Foods' }]
-    })
-  }));
   await page.route('**/api/vision/recognize-food', (route) => route.fulfill({
     contentType: 'application/json',
     body: JSON.stringify({
       isFood: true,
-      candidates: [{ name: 'Oatmeal', confidence: 0.92 }],
-      confidenceLevel: 'high',
-      note: 'Đã nhận diện món ăn.'
-    })
-  }));
-  await page.route('**/api/nutrition/foods/*', (route) => route.fulfill({
-    contentType: 'application/json',
-    body: JSON.stringify({
-      food: {
-        fdcId: 123456,
+      candidates: [{
         name: 'Oatmeal',
-        dataType: 'Foundation',
-        grams: 100,
+        displayName: 'Yến mạch',
+        source: 'Open Food Facts (product label database)',
+        sourceUrl: 'https://world.openfoodfacts.org/product/1234567890123',
+        sourceBasis: 'per 100 g',
+        confidence: 0.92,
         calories: 68,
         protein: 2.4,
         carbs: 12,
         fat: 1.4,
         fiber: 1.7,
-        missingNutrients: [],
-        nutritionComplete: true,
-        source: 'USDA FoodData Central'
+        servingAmount: 100,
+        servingUnit: 'g',
+        grams: 100
+      }],
+      recognizedFoods: [{ name: 'oatmeal', displayName: 'Yến mạch', confidence: 0.92 }],
+      nutritionSourceStatus: {
+        openFoodFacts: { available: true, error: '' }
       },
-      portions: []
+      confidenceLevel: 'high',
+      note: 'Đã nhận diện món ăn.'
     })
   }));
 
@@ -289,6 +294,11 @@ test('registered account keeps its profile and health records after sign-out and
     buffer: Buffer.from(imageDataUrl.split(',')[1], 'base64')
   });
   await expect(page.locator('#food-preview')).toBeVisible();
+  await expect(page.locator('#analyze-photo-btn')).toBeDisabled();
+  await page.locator('#detect-objects-btn').click();
+  await expect(page.locator('#object-detection-panel')).toBeVisible();
+  await expect(page.locator('#yolo-count-39')).toHaveValue('10');
+  await page.locator('#confirm-object-counts').check();
   await expect(page.locator('#analyze-photo-btn')).toBeEnabled();
   await page.locator('#food-upload').setInputFiles([]);
   await expect(page.locator('#food-preview')).toBeVisible();
@@ -297,19 +307,19 @@ test('registered account keeps its profile and health records after sign-out and
   const visionRequestBody = (await visionRequest).postDataJSON();
   expect(visionRequestBody.imageDataUrl).toMatch(/^data:image\/jpeg;base64,/);
   expect(visionRequestBody.imageDataUrl.length).toBeLessThan(5 * 1024 * 1024);
+  expect(visionRequestBody.servingAmount).toBe(100);
+  expect(visionRequestBody.servingUnit).toBe('g');
+  expect(visionRequestBody.objectDetectionUsed).toBe(true);
+  expect(visionRequestBody.objectCounts).toEqual([{ label: 'bottle', count: 10 }]);
   await expect(page.locator('#vision-food-candidates')).toBeVisible();
   await page.locator('#confirm-food-candidate-btn').click();
-  await expect(page.locator('#food-search-query')).toHaveValue('Oatmeal');
-  await page.locator('#recognize-food-btn').click();
-  await expect(page.locator('#analysis-food-name')).toHaveText('Oatmeal');
+  await expect(page.locator('#analysis-food-name')).toHaveText('Yến mạch (Oatmeal)');
+  await expect(page.locator('#analysis-data-quality')).toContainText('bản ghi sản phẩm cộng đồng');
+  await expect(page.locator('#add-food-btn')).toBeDisabled();
+  await page.locator('#confirm-nutrition-estimate').check();
+  await expect(page.locator('#add-food-btn')).toBeEnabled();
   await page.locator('#add-food-btn').click();
-  await expect(page.locator('#food-search-status')).toContainText('Đã thêm Oatmeal');
-  const barcodeRequest = page.waitForRequest((request) => request.url().includes('/api/nutrition/barcode/'));
-  await page.locator('#barcode-input').fill('049000050103');
-  await page.locator('#lookup-barcode-btn').click();
-  const barcodeRequestDetails = await barcodeRequest;
-  expect(barcodeRequestDetails.url()).toContain('/049000050103?grams=100');
-  await expect(page.locator('#barcode-status')).toContainText('Đã tìm thấy 1 sản phẩm');
+  await expect(page.locator('#food-search-status')).toContainText('Đã thêm Yến mạch (Oatmeal)');
 
   await page.goto('/profile');
   await page.locator('#weight-entry-kg').fill('67.5');

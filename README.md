@@ -18,9 +18,9 @@ README này hướng dẫn cài đặt, cấu hình các dịch vụ cần thi�
 ## Yêu cầu
 
 - Node.js phiên bản 20 trở lên và npm.
-- Kết nối Internet để sử dụng Firebase, tra cứu USDA hoặc các tính năng Gemini.
+- Kết nối Internet để sử dụng Firebase và các tính năng Gemini.
 - Một dự án Firebase nếu muốn đăng nhập và đồng bộ dữ liệu giữa các thiết bị.
-- Khóa USDA FoodData Central nếu muốn tra cứu dữ liệu dinh dưỡng đầy đủ.
+- Khóa Gemini nếu muốn nhận diện món ăn và dùng trợ lý dinh dưỡng.
 
 ## Cài đặt và chạy ứng dụng
 
@@ -36,7 +36,7 @@ Sau đó mở <http://localhost:3000> trên trình duyệt. Nếu cổng mặc �
 
 Ứng dụng đọc cấu hình từ `.env` mỗi khi khởi động. `.env.example` chỉ là file mẫu, không được tự nạp. Hãy sao chép file mẫu thành `.env` và điền giá trị thật cho các dịch vụ bạn định sử dụng. Không đăng tải `.env` hoặc chia sẻ khóa riêng tư.
 
-Ở chế độ phát triển, máy chủ có thể khởi động khi thiếu một số cấu hình; tính năng cần dịch vụ chưa cấu hình sẽ không hoạt động. Chế độ production yêu cầu cấu hình Firebase và khóa USDA riêng, hợp lệ.
+Ở chế độ phát triển, máy chủ có thể khởi động khi thiếu một số cấu hình; tính năng cần dịch vụ chưa cấu hình sẽ không hoạt động. Chế độ production yêu cầu cấu hình Firebase hợp lệ.
 
 ## Cấu hình các dịch vụ
 
@@ -58,17 +58,13 @@ Sau đó mở <http://localhost:3000> trên trình duyệt. Nếu cổng mặc �
 | `FIREBASE_MEASUREMENT_ID` | Tùy chọn; mã đo lường nếu dự án có |
 | `FIREBASE_VAPID_KEY` | Tùy chọn; khóa Web Push nếu bật thông báo đẩy trên trình duyệt |
 
-Các giá trị Firebase Web được gửi tới trình duyệt để khởi tạo Firebase; chúng không phải khóa bí mật của USDA hoặc Gemini. Tuy vậy, quyền truy cập dữ liệu vẫn phải được bảo vệ bằng Firestore Rules. Không đặt khóa riêng tư của dịch vụ vào mã chạy trên trình duyệt.
-
-### USDA FoodData Central: tra cứu món ăn
-
-Đặt khóa của bạn vào `FDC_API_KEY`. Khi không có khóa, ứng dụng dùng `DEMO_KEY` để phát triển; khóa demo bị giới hạn và không phù hợp cho sử dụng ổn định hoặc production. Khóa USDA được dùng ở phía máy chủ.
+Các giá trị Firebase Web được gửi tới trình duyệt để khởi tạo Firebase; chúng không phải khóa bí mật của Gemini. Tuy vậy, quyền truy cập dữ liệu vẫn phải được bảo vệ bằng Firestore Rules. Không đặt khóa riêng tư của dịch vụ vào mã chạy trên trình duyệt.
 
 ### Gemini: trợ lý dinh dưỡng và nhận diện ảnh
 
 Đặt khóa Google AI Studio vào `GEMINI_API_KEY`. Có thể cấu hình tên model bằng `GEMINI_CHAT_MODEL` và `GEMINI_VISION_MODEL`; nếu bỏ trống, ứng dụng sử dụng giá trị mặc định trong cấu hình.
 
-Trợ lý dinh dưỡng và nhận diện ảnh không hoạt động nếu thiếu khóa Gemini. Người dùng phải đăng nhập để sử dụng các tính năng AI này. Không đưa khóa Gemini vào file trong `public/` hoặc giao diện web.
+Trợ lý dinh dưỡng và nhận diện ảnh không hoạt động nếu thiếu khóa Gemini. Người dùng phải đăng nhập để sử dụng các tính năng AI này. Nhận diện ảnh không có giới hạn lượt gọi riêng của FitAI; quota và giới hạn tốc độ do Google Gemini áp dụng vẫn có thể làm yêu cầu bị từ chối. Không đưa khóa Gemini vào file trong `public/` hoặc giao diện web.
 
 ## Hướng dẫn sử dụng
 
@@ -88,15 +84,19 @@ Bạn có thể chọn **Tiếp tục ở chế độ khách** để xem thử �
 
 Trang **Tổng quan** hiển thị lượng năng lượng đã ghi, mục tiêu trong ngày, phần còn lại, các mục tiêu chất đạm/tinh bột/chất béo/chất xơ và gợi ý việc cần làm. Gợi ý bữa ăn là ý tưởng tham khảo theo hồ sơ, không phải kết quả phân tích dinh dưỡng chính xác cho khẩu phần thực tế.
 
-### 3. Tra cứu món ăn và ghi vào nhật ký
+### 3. Nhận diện món ăn và ghi vào nhật ký
 
-Mở **Máy ảnh**. Có thể tra cứu theo một trong các cách sau:
+Mở **Nhận diện món ăn**, chọn ảnh rồi bấm **Đếm và định vị vật thể bằng YOLO**. Lần đầu, trình duyệt tải model YOLOv8n COCO (khoảng 13 MB) cùng ONNX Runtime/WASM (khoảng 15 MB); model được lưu trên thiết bị. Ảnh được YOLO xử lý ngay trong trình duyệt, không gửi tới dịch vụ YOLO. Kiểm tra các khung định vị và số lượng, chỉnh lại nếu cần rồi xác nhận. Nếu model không tải/chạy được, có thể chọn tiếp tục chỉ với Gemini.
 
-- **Mã vạch:** quét bằng camera hoặc nhập UPC/EAN trên bao bì, rồi chọn tra mã. Một số sản phẩm địa phương có thể không có trong cơ sở dữ liệu USDA.
-- **Tên món:** nhập tên món, nhập khẩu phần theo gram, chọn **Tra cứu USDA**, rồi chọn kết quả phù hợp nhất. Kiểm tra khẩu phần USDA nếu có.
-- **Ảnh món ăn:** chụp hoặc tải ảnh lên, chọn nhận diện và kiểm tra các gợi ý. Cần đăng nhập và cấu hình Gemini. AI chỉ gợi ý tên món nhìn thấy; nó không xác định chính xác nguyên liệu, dầu, nước sốt hoặc khối lượng.
+Sau đó nhập khẩu phần **mỗi đơn vị**, chọn đơn vị **g** hoặc **ml**, rồi bấm **Nhận diện món trong ảnh**. Ảnh được gửi tới máy chủ FitAI rồi Gemini để nhận diện tên món, đọc tên/nhãn sản phẩm nếu nhìn thấy trên bao bì và đếm vật chứa; Gemini không tạo số dinh dưỡng. Với kết quả từ Open Food Facts (OFF), Gemini được gọi thêm một lần để đối chiếu tên sản phẩm của OFF với ảnh; chỉ bản ghi được xác nhận mới được hiển thị. Việc xác nhận thêm này dùng thêm một yêu cầu Gemini và vẫn có thể thất bại nếu ảnh mờ, chữ nhỏ hoặc hình sản phẩm không rõ. FitAI đặt mức ngẫu nhiên thấp để kết quả ổn định hơn, nhưng ảnh mờ, chữ nhỏ hoặc món khó phân biệt vẫn có thể cho gợi ý khác nhau; độ tin cậy do Gemini trả về không phải xác suất đã kiểm chứng. Với sản phẩm đóng gói, FitAI ưu tiên dùng tên nhãn Gemini đọc được để tra OFF; USDA FoodData Central không được dùng thay cho bản ghi của sản phẩm cụ thể đó. Nếu không thấy nhãn sản phẩm, OFF được tra theo tên món. Khi máy chủ được cấu hình `FOOD_DATA_CENTRAL_API_KEY`, ứng dụng tra USDA FoodData Central cho thực phẩm cơ bản và một số món tổng hợp theo dữ liệu Foundation, SR Legacy và FNDDS. USDA không bao phủ mọi món Việt Nam/quốc tế, và dữ liệu định lượng theo khối lượng chỉ dùng cho khẩu phần g. Chọn đúng bản ghi, kiểm tra nguồn và khẩu phần rồi xác nhận trước khi thêm vào nhật ký. Nút **Chọn gợi ý và xem dinh dưỡng** chỉ chọn món hiện tại và mở dữ liệu nguồn nếu có; nó không tự lưu. Số dinh dưỡng được nhân theo số khẩu phần; ứng dụng chỉ tự điền số đó khi nhãn YOLO khớp chính xác với tên món, nếu không thì mặc định 1 để người dùng nhập lại. Nhãn lon/chai của Gemini không xác định sản phẩm cụ thể nên không tự dùng để nhân.
 
-Kiểm tra lại món và khẩu phần trước khi chọn **Thêm vào nhật ký**. Dữ liệu USDA là ước tính; hãy đối chiếu nhãn thực phẩm và cân khẩu phần thực tế khi có thể. Nếu không tìm thấy sản phẩm, thử tra theo tên và dùng nhãn sản phẩm để kiểm tra kết quả; ứng dụng không tự suy ra đầy đủ dinh dưỡng chỉ từ ảnh.
+OFF là cơ sở dữ liệu cộng đồng và có thể không có món ăn hoặc sản phẩm Việt Nam cụ thể; USDA FoodData Central là nguồn dinh dưỡng bổ sung chứ không đảm bảo có mọi món vùng miền. FitAI chỉ dùng bản ghi khớp tên, được Gemini đối chiếu với ảnh, đủ năng lượng và không mâu thuẫn rõ với các chất đa lượng. Chất nào bản ghi không có sẽ hiển thị **Không có dữ liệu**; bạn có thể mở liên kết tra cứu web, nhập riêng các chỉ số còn thiếu theo đúng khẩu phần và xem lại trước khi lưu. Phần nhập thêm được ghi rõ **chưa xác minh**, còn các giá trị có sẵn giữ nguồn OFF/FDC; FitAI không tự tạo/đoán số liệu. Nếu không tìm thấy bản ghi phù hợp, Gemini vẫn giữ tên/nhãn nhận diện để bạn nhập toàn bộ dữ liệu từ nguồn bên ngoài. Dữ liệu theo 100 ml chỉ được dùng với khẩu phần ml; FitAI không tự đổi ml sang gram. Nếu nguồn chỉ có dữ liệu cho một khẩu phần cụ thể, chỉ quy đổi trong đúng đơn vị ghi trên bản ghi.
+
+Để bật USDA FoodData Central, đăng ký API key tại [USDA FoodData Central API](https://fdc.nal.usda.gov/api-key-signup), rồi đặt `FOOD_DATA_CENTRAL_API_KEY` trong file `.env` phía máy chủ. Không đưa key vào JavaScript phía trình duyệt hoặc kho mã nguồn. Khi dùng dữ liệu này, FitAI dẫn liên kết tới bản ghi USDA và ghi nhận nguồn trong nhật ký.
+
+Tên món và tên nhãn sản phẩm đọc được sẽ được gửi dưới dạng văn bản tới Open Food Facts và, nếu phù hợp với thực phẩm không đóng gói và đã cấu hình API key, USDA FoodData Central; ảnh không được gửi tới các cơ sở dữ liệu dinh dưỡng. Tham khảo [Open Food Facts](https://world.openfoodfacts.org/) và [USDA FoodData Central](https://fdc.nal.usda.gov/). Dữ liệu Open Food Facts do cộng đồng đóng góp và được cung cấp theo [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/); USDA FDC công bố dữ liệu theo CC0.
+
+YOLOv8n COCO có thể định vị một số chai, ly/cốc, bát và các loại thực phẩm phổ biến; model không có nhãn riêng cho lon, đĩa hoặc thương hiệu như Red Bull. Kết quả đếm có thể sai, nhất là khi vật thể bị che hoặc ảnh mờ; hãy kiểm tra và sửa số lượng. YOLO không xác định thương hiệu, dung tích hay dinh dưỡng. Gemini không cân được món, biết chính xác dầu, nước sốt, công thức hoặc nguyên liệu bị che. Cân khẩu phần và đọc nhãn khi có thể.
 
 ### 4. Xem và xác nhận nhật ký
 
@@ -186,7 +186,8 @@ Trong môi trường hiện dùng để kiểm tra repository này chưa có JDK
 - Tạo tài khoản từ trạng thái khách sẽ chuyển bản nháp onboarding theo luồng ứng dụng; không nên mặc định rằng toàn bộ lịch sử khách sẽ tự đồng bộ.
 - Bản xuất dữ liệu JSON gồm hồ sơ, nhật ký thực phẩm, cân nặng, vận động, sức khỏe/giấc ngủ và trạng thái xác nhận nhật ký.
 - Dữ liệu Health Connect chỉ được đọc theo quyền người dùng và tự đồng bộ khi app Android đang mở hoặc khi người dùng bấm nút; dữ liệu nhập được tách riêng khỏi các mục nhập thủ công. Bản xuất/xóa tài khoản trên website cũng bao gồm các bản ghi Health Connect.
-- Ảnh chỉ được gửi tới Gemini khi người dùng yêu cầu nhận diện. Khóa USDA và Gemini được giữ ở phía máy chủ.
+- YOLO chạy trên thiết bị sau khi tải model từ Hugging Face; ảnh không được gửi tới dịch vụ YOLO. Ảnh chỉ được gửi tới máy chủ FitAI/Gemini khi người dùng bấm nhận diện. Khóa Gemini được giữ ở phía máy chủ.
+- Model YOLOv8n COCO được cung cấp dưới giấy phép AGPL-3.0 theo dự án Ultralytics; kiểm tra điều khoản giấy phép trước khi phân phối hoặc dùng thương mại. Model ONNX được tải từ [Hugging Face](https://huggingface.co/salim4n/yolov8n-detect-onnx).
 - Dữ liệu dinh dưỡng, BMI, TDEE, thời gian đạt mục tiêu và gợi ý AI là ước tính, không phải lời khuyên y tế.
 
 ## Xử lý sự cố thường gặp
@@ -195,7 +196,6 @@ Trong môi trường hiện dùng để kiểm tra repository này chưa có JDK
 | --- | --- |
 | Không mở được trang | Kiểm tra `npm run dev` còn chạy không và mở đúng địa chỉ `http://localhost:3000`. Nếu cổng đã bận, đổi `PORT` trong `.env`. |
 | Báo thiếu cấu hình Firebase hoặc không đăng nhập được | Kiểm tra các biến `FIREBASE_...`, xác nhận chúng thuộc cùng một dự án Firebase và đã bật Email/Password Authentication. Khởi động lại server sau khi sửa `.env`. |
-| Không tra cứu được thực phẩm | Kiểm tra `FDC_API_KEY`, kết nối mạng và giới hạn khóa USDA. `DEMO_KEY` chỉ phù hợp thử nghiệm giới hạn. |
 | Không dùng được chat hoặc nhận diện ảnh | Kiểm tra `GEMINI_API_KEY`, cấu hình quyền truy cập Gemini và đăng nhập tài khoản. Ảnh nhận diện có giới hạn kích thước 5 MB. |
 | Dữ liệu không đồng bộ giữa thiết bị | Kiểm tra trạng thái đăng nhập, cấu hình Firebase và Firestore Rules. Chế độ khách chỉ lưu hồ sơ thiết lập ban đầu trên thiết bị, không lưu nhật ký sức khỏe. |
 | Không nhận thông báo | Cấp quyền thông báo cho trình duyệt, kiểm tra trạng thái bảo mật/PWA trong trang Hồ sơ và bật các nhắc nhở mong muốn. |
@@ -214,7 +214,7 @@ npm run test:security        # Kiểm tra Firestore Rules tĩnh và bằng emula
 .\android\gradlew.bat -p android :app:assembleDebug # Build Android debug APK (JDK/Android SDK cần cài riêng)
 ```
 
-Kiểm thử Firestore Emulator cần Java 11 trở lên và lệnh `java` có trong `PATH`. Các lệnh E2E khởi động Firebase Authentication và Firestore emulator với project `demo-fitai`; phản hồi USDA được giả lập để kiểm thử không phụ thuộc dịch vụ bên ngoài.
+Kiểm thử Firestore Emulator cần Java 11 trở lên và lệnh `java` có trong `PATH`. Các lệnh E2E khởi động Firebase Authentication và Firestore emulator với project `demo-fitai`; phản hồi Gemini được giả lập để kiểm thử không phụ thuộc dịch vụ bên ngoài.
 
 ### Cấu hình Firebase khi triển khai
 

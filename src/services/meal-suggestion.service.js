@@ -218,7 +218,7 @@ function generateMealSuggestions(profile, plan, macros, safety) {
       : null,
     emptyMealSlots,
     meals,
-    disclaimer: 'Các con số là ngân sách cho cả bữa, không phải dinh dưỡng đã tính của từng món gợi ý. Muốn biết khẩu phần thực tế, hãy cân nguyên liệu và tra cứu đúng thực phẩm trên USDA trước khi lưu.'
+    disclaimer: 'Các con số là ngân sách cho cả bữa, không phải dinh dưỡng đã tính của từng món gợi ý. Hãy cân khẩu phần thực tế; mọi ước tính từ ảnh hoặc mô tả đều có thể sai lệch.'
   };
 }
 

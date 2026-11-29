@@ -25,7 +25,7 @@ test('meal suggestions use calorie and protein targets from the validated plan',
     macros.protein
   );
   assert.match(result.disclaimer, /ngân sách cho cả bữa/);
-  assert.match(result.disclaimer, /cân nguyên liệu.*USDA/);
+  assert.match(result.disclaimer, /cân khẩu phần thực tế.*ước tính từ ảnh hoặc mô tả/);
 });
 
 test('meal suggestions exclude every selected allergen', () => {
